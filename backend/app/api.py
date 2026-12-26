@@ -165,6 +165,21 @@ def get_ticket(
 def _run_agent(session: Session, ticket: models.Ticket, customer: models.User, message: str):
     tenant = _tenant(session, ticket.tenant_id)
     index = tools.build_index(session, ticket.tenant_id)
+    # 二次开发（D10）：从上一轮运行态读取多轮上下文（上一轮意图 / 判定 / 订单号槽位）
+    last_run = session.scalar(
+        select(models.Run).where(models.Run.ticket_id == ticket.id).order_by(models.Run.id.desc())
+    )
+    context = {}
+    if last_run is not None:
+        try:
+            prev = json.loads(last_run.state_json)
+        except (TypeError, ValueError):
+            prev = {}
+        context = {
+            "intent": prev.get("intent", ""),
+            "decision": prev.get("decision", ""),
+            "order_no": prev.get("order_no", "") or ticket.order_no or "",
+        }
     state = agent_graph.run_intake(
         session,
         tenant,
@@ -172,7 +187,8 @@ def _run_agent(session: Session, ticket: models.Ticket, customer: models.User, m
         MODEL,
         customer_id=customer.id,
         message=message,
-        order_hint=ticket.order_no or "",
+        order_hint=context.get("order_no", "") or ticket.order_no or "",
+        context=context,
     )
     return state
 
@@ -198,7 +214,8 @@ def _persist(session: Session, ticket: models.Ticket, state: dict, customer_msg:
     ticket.decision = state.get("decision", "")
     ticket.risk = state.get("risk", "low")
     ticket.requires_approval = bool(state.get("requires_approval"))
-    ticket.order_no = state.get("order_no", "") or ticket.order_no
+    # 二次开发（D10）：订单号槽位以本轮结果为准（换了话题会清空，不再一直沿用旧订单号）
+    ticket.order_no = state.get("order_no", "") or ""
     ticket.updated_at = now
     if state.get("requires_approval"):
         ticket.status = "pending_approval"

@@ -12,6 +12,36 @@
 
 ![工作台](./shots/approval.png)
 
+## 二次开发说明
+
+本仓库基于 [zshsir/aftersales-agent](https://github.com/zshsir/aftersales-agent)（MIT License，Copyright (c) 2026 章顺华）二次开发，保留原 `LICENSE` 与版权声明。原项目的审批流、工单状态机、`guard.py` 判定规则、运营看板与前端页面未改动。
+
+**我做了什么**（代码中搜索 `二次开发` 注释可定位）：
+
+1. **后端安全与状态机修复**：修复他人订单详情泄露（P003）、追加消息写越权（P005）、待审批工单被新消息覆盖绕过审批（P006），补回归测试。
+2. **接入真实模型**：`llm.py` 增加 `.env` 加载、超时/重试/降级修复、调用日志与统计。
+3. **意图识别与回复生成升级**：大模型意图分类（规则兜底、输出校验）；回复只引用 guard 引用条款，确定性校验拦截矛盾/越权回复。
+4. **模型驱动 Tool Calling**：`tools.py` 增加工具 Schema 与统一执行器（他人订单对模型隐藏）；`graph.py` 增加 agent ↔ tools 循环、必要事实兜底、轮数上限与开关。
+5. **多轮槽位**：同工单跨轮继承订单号与诉求，换话题不沿用旧订单号。
+6. **评测体系**：冻结测试集 `data/eval/test_v1.jsonl`（56 题）与多轮集 `data/eval/multiturn_v1.jsonl`（8 条）；`runner.py` 支持 `--dataset` / `--multiturn`、回复校验、联合指标、工具调用统计、结果存档。
+
+**评测结果**（详见 `docs/实验记录.md`、`docs/消融矩阵.md`）：
+
+| 指标 | V0 规则模型 | V2 大模型+提示词 v2 | V3 + Tool Calling |
+|---|---|---|---|
+| 冻结测试集意图+判定全对 | 60.7% | 94.6% | 94.6% |
+| 平均工具调用 | — | — | 1.68 |
+| 多轮测试集三项全对 | 37.5%（无槽位） | — | 100% |
+
+复跑：
+
+```powershell
+cd backend
+uv run python -m app.eval.runner --dataset ..\data\eval\test_v1.jsonl
+uv run python -m app.eval.runner --multiturn ..\data\eval\multiturn_v1.jsonl
+uv run python -m pytest -q
+```
+
 ## 为什么做这个
 
 电商售后是 Agent 落地最密集的场景，也是最容易出事的地方。行业里翻车通常不是模型不会说话，

@@ -1,0 +1,8 @@
+{"id": "M01", "user": "张伟", "turns": ["iPhone我不想要了，想退货", "SO20260001"], "expect_intent": "return_refund", "expect_decision": "reject", "expect_order_no": "SO20260001", "tags": ["P001补订单号"]}
+{"id": "M02", "user": "李娜", "turns": ["显示器想退货", "SO20260008"], "expect_intent": "return_refund", "expect_decision": "pending_approval", "expect_order_no": "SO20260008", "tags": ["只发订单号"]}
+{"id": "M03", "user": "张伟", "turns": ["SO20260002 这个鼠标不太合适，想退掉", "那换成换货呢"], "expect_intent": "exchange", "expect_decision": "approve", "expect_order_no": "SO20260002", "tags": ["同话题追问"]}
+{"id": "M04", "user": "张伟", "turns": ["SO20260008显示器想退货", "耳机左耳没声音"], "expect_intent": "repair", "expect_decision": "need_info", "expect_order_no": "", "tags": ["P004换话题"]}
+{"id": "M05", "user": "张伟", "turns": ["SO20260002 鼠标想退", "SO20260005 键盘也坏了，要修"], "expect_intent": "repair", "expect_decision": "approve", "expect_order_no": "SO20260005", "tags": ["换话题带新订单号"]}
+{"id": "M06", "user": "张伟", "turns": ["SO20260007 我的电饭煲到哪了", "那大概什么时候能到"], "expect_intent": "order_query", "expect_decision": "approve", "expect_order_no": "SO20260007", "tags": ["查物流追问"]}
+{"id": "M07", "user": "张伟", "turns": ["七天无理由是怎么算的", "那 SO20260005 键盘能退吗"], "expect_intent": "return_refund", "expect_decision": "reject", "expect_order_no": "SO20260005", "tags": ["政策转具体订单"]}
+{"id": "M08", "user": "李娜", "turns": ["这个能换货吗", "SO20260006"], "expect_intent": "exchange", "expect_decision": "reject", "expect_order_no": "SO20260006", "tags": ["补订单号"]}

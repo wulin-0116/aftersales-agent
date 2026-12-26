@@ -1,0 +1,189 @@
+{
+  "generated_at": "2026-12-26T17:34:02",
+  "model": "openai-compatible",
+  "model_id": "gpt-6.1-sol",
+  "prompt_version": "v2",
+  "llm_stats": {
+    "calls": 61,
+    "ok": 61,
+    "failed": 0,
+    "retries": 0,
+    "degraded_classify": 0,
+    "degraded_compose": 0,
+    "compose_rejected": 0,
+    "latency_sum": 211.14897298812866,
+    "prompt_tokens": 596581,
+    "completion_tokens": 6020,
+    "elapsed_sec": 211.5,
+    "avg_latency_sec": 3.46
+  },
+  "multiturn": {
+    "total": 8,
+    "dataset": "D:\\Agent_Project\\aftersales-agent\\data\\eval\\multiturn_v1.jsonl",
+    "dataset_sha256": "2c3a7b72b39c66578618149529ad2af78d3c3b11b049d7aff431e3492929d739",
+    "metrics": {
+      "intent_accuracy": 0.625,
+      "decision_accuracy": 0.375,
+      "order_no_accuracy": 0.75,
+      "joint_accuracy": 0.375
+    },
+    "rows": [
+      {
+        "id": "M01",
+        "turns": [
+          "iPhone我不想要了，想退货",
+          "SO20260001"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "reject",
+        "got_decision": "need_info",
+        "expect_order_no": "SO20260001",
+        "got_order_no": "SO20260001",
+        "intent_ok": false,
+        "decision_ok": false,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order"
+        ],
+        "reply": "您好，请补充订单 SO20260001 的具体诉求，待您补充后再为您处理。"
+      },
+      {
+        "id": "M02",
+        "turns": [
+          "显示器想退货",
+          "SO20260008"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "pending_approval",
+        "got_decision": "need_info",
+        "expect_order_no": "SO20260008",
+        "got_order_no": "SO20260008",
+        "intent_ok": false,
+        "decision_ok": false,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order"
+        ],
+        "reply": "您好，请补充说明订单 SO20260008 的具体诉求，以便继续处理。"
+      },
+      {
+        "id": "M03",
+        "turns": [
+          "SO20260002 这个鼠标不太合适，想退掉",
+          "那换成换货呢"
+        ],
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "approve",
+        "got_decision": "need_info",
+        "expect_order_no": "SO20260002",
+        "got_order_no": "",
+        "intent_ok": true,
+        "decision_ok": false,
+        "order_no_ok": false,
+        "tool_calls": [],
+        "reply": "您好，如需换货，请您补充订单号，补充后再为您处理。"
+      },
+      {
+        "id": "M04",
+        "turns": [
+          "SO20260008显示器想退货",
+          "耳机左耳没声音"
+        ],
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_order_no": "",
+        "got_order_no": "",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [],
+        "reply": "您好，请提供订单号，收到后我们再为您处理耳机左耳无声音的问题。"
+      },
+      {
+        "id": "M05",
+        "turns": [
+          "SO20260002 鼠标想退",
+          "SO20260005 键盘也坏了，要修"
+        ],
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_order_no": "SO20260005",
+        "got_order_no": "SO20260005",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "您好，您订单 SO20260005 的机械键盘符合维修条件，维修申请已自动受理。"
+      },
+      {
+        "id": "M06",
+        "turns": [
+          "SO20260007 我的电饭煲到哪了",
+          "那大概什么时候能到"
+        ],
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "need_info",
+        "expect_order_no": "SO20260007",
+        "got_order_no": "",
+        "intent_ok": true,
+        "decision_ok": false,
+        "order_no_ok": false,
+        "tool_calls": [],
+        "reply": "您好，请提供一下订单号，补充后才能进一步处理您的到货时间查询。"
+      },
+      {
+        "id": "M07",
+        "turns": [
+          "七天无理由是怎么算的",
+          "那 SO20260005 键盘能退吗"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_order_no": "SO20260005",
+        "got_order_no": "SO20260005",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "抱歉，SO20260005 机械键盘已签收10天，超过7天无理由退货期，不符合退货退款条件，本次无法办理退货退款。[R-01]"
+      },
+      {
+        "id": "M08",
+        "turns": [
+          "这个能换货吗",
+          "SO20260006"
+        ],
+        "expect_intent": "exchange",
+        "got_intent": "other",
+        "expect_decision": "reject",
+        "got_decision": "need_info",
+        "expect_order_no": "SO20260006",
+        "got_order_no": "SO20260006",
+        "intent_ok": false,
+        "decision_ok": false,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order"
+        ],
+        "reply": "您好，请补充订单 SO20260006 的具体诉求，以便后续处理。"
+      }
+    ]
+  }
+}

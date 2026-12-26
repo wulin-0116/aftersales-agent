@@ -87,7 +87,7 @@ class MockModel:
 
     name = "mock"
 
-    def classify(self, message: str, order_hint: str = "") -> dict:
+    def classify(self, message: str, order_hint: str = "", context: str = "") -> dict:
         intent, conf = _mock_classify(message, has_order=bool(order_hint))
         return {"intent": intent, "confidence": conf}
 
@@ -227,6 +227,16 @@ COMPOSE_SYSTEM_V2 = """你是电商售后客服，负责把“处理结论”转
 4. 只回答与本次诉求相关的内容，不要附带无关条款。
 5. 中文，简洁礼貌，不超过 100 字，直接输出回复正文。"""
 
+AGENT_SYSTEM_V1 = """你是电商售后 Agent 的取数助手。你只负责决定调用哪些工具获取事实，不做最终判定，也不直接回复客户。
+
+规则：
+1. 客户给了订单号，且诉求涉及退换修、投诉、查询订单状态时，调用 get_order。
+2. 客户问物流、快递、到哪了、发货没、签收情况时，调用 get_shipment；问订单状态也可用 get_order。
+3. 需要引用政策规则（时限、运费、审批阈值、到账时效、某类商品的规则）时，调用 search_policy；query 用客户诉求加规范业务词。
+4. 不需要的信息不要查；同一工具同一参数不要重复调用。
+5. 没有订单号时不要编造订单号，也不要调用需要订单号的工具，直接结束。
+6. 拿到足够信息后停止调用工具，用一句话说明已获得的事实或缺少什么。"""
+
 _INTERNAL_WORDS = ["判定", "规则系统", "条款未", "所提供条款", "提供的条款"]
 _PROMISE_WORDS = ["一定可以", "一定能", "保证"]
 _REVIEW_WORDS = ["人工审核", "提交审核", "转人工"]
@@ -345,10 +355,8 @@ class OpenAICompatModel:
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def _chat(self, messages: list[dict], temperature: float = 0.2, node: str = "") -> str:
-        body = {"model": self.model, "messages": messages}
-        if self.send_temperature:
-            body["temperature"] = temperature
+    def _call(self, body: dict, node: str) -> dict:
+        """二次开发（D9）：带重试的请求，返回 choices[0].message（dict）。"""
         payload = json.dumps(body).encode("utf-8")
 
         CALL_STATS["calls"] += 1
@@ -357,7 +365,7 @@ class OpenAICompatModel:
         for attempt in range(self.max_retries + 1):
             try:
                 data = self._post_once(payload)
-                content = data["choices"][0]["message"]["content"] or ""
+                message = data["choices"][0]["message"]
                 cost = time.time() - t0
                 usage = data.get("usage") or {}
                 CALL_STATS["ok"] += 1
@@ -369,7 +377,7 @@ class OpenAICompatModel:
                     node, cost, attempt + 1,
                     usage.get("prompt_tokens"), usage.get("completion_tokens"),
                 )
-                return content
+                return message
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "ignore")[:200]
                 last_err = f"HTTP {e.code} {detail}"
@@ -390,7 +398,31 @@ class OpenAICompatModel:
         log.warning("node=%s 调用失败 %.1fs：%s", node, time.time() - t0, last_err)
         raise LLMCallError(last_err)
 
-    def classify(self, message: str, order_hint: str = "") -> dict:
+    def _chat(self, messages: list[dict], temperature: float = 0.2, node: str = "") -> str:
+        body = {"model": self.model, "messages": messages}
+        if self.send_temperature:
+            body["temperature"] = temperature
+        return self._call(body, node).get("content") or ""
+
+    def chat_tools(self, messages: list[dict], tools: list[dict], temperature: float = 0.0,
+                   node: str = "agent") -> dict:
+        """二次开发（D9）：带工具定义的对话。返回归一化后的 assistant 消息：
+        {"role": "assistant", "content": str, "tool_calls": [{"id","type","function":{"name","arguments"}}]}"""
+        body = {"model": self.model, "messages": messages, "tools": tools, "tool_choice": "auto"}
+        if self.send_temperature:
+            body["temperature"] = temperature
+        msg = self._call(body, node)
+        tool_calls = []
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            tool_calls.append({
+                "id": tc.get("id") or f"call_{len(tool_calls)}",
+                "type": "function",
+                "function": {"name": fn.get("name", ""), "arguments": fn.get("arguments") or "{}"},
+            })
+        return {"role": "assistant", "content": msg.get("content") or "", "tool_calls": tool_calls}
+
+    def classify(self, message: str, order_hint: str = "", context: str = "") -> dict:
         if PROMPT_VERSION == "v1":
             # 原项目提示词（只有意图名），保留用于消融对比（E002）
             messages = [{"role": "user", "content": (
@@ -401,10 +433,15 @@ class OpenAICompatModel:
             )}]
         else:
             # 二次开发（D4）：意图定义 + 判别规则 + 示例；订单号是否存在作为显式输入
+            # 二次开发（D10）：可选带入上一轮意图（单轮时为空，不影响冻结的提示词）
             order_line = f"已提供（{order_hint}）" if order_hint else "未提供"
+            user = f"订单号：{order_line}\n"
+            if context:
+                user += f"{context}\n"
+            user += f"客户消息：{message}"
             messages = [
                 {"role": "system", "content": CLASSIFY_SYSTEM_V2},
-                {"role": "user", "content": f"订单号：{order_line}\n客户消息：{message}"},
+                {"role": "user", "content": user},
             ]
         try:
             raw = self._chat(messages, temperature=0, node="classify")

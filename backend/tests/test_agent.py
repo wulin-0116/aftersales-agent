@@ -271,3 +271,141 @@ def test_pending_ticket_not_overwritten():
         json={"decision": "approve", "note": "通过"},
     )
     assert resp.status_code == 200
+
+
+# ---------------- 二次开发（D7/D9）：工具层与 Tool Calling 循环 ----------------
+class _FakeToolModel:
+    """模拟会调用工具的模型：按脚本返回 tool_calls，用完返回普通回复。"""
+
+    name = "fake-tool"
+
+    def __init__(self, script):
+        self.script = list(script)
+
+    def classify(self, message, order_hint="", context=""):
+        return {"intent": "return_refund", "confidence": 0.9}
+
+    def compose(self, ctx):
+        from app.llm import MockModel
+        return MockModel().compose(ctx)
+
+    def chat_tools(self, messages, tools, temperature=0.0, node="agent"):
+        if self.script:
+            calls = self.script.pop(0)
+            return {"role": "assistant", "content": "", "tool_calls": [
+                {"id": f"c{i}", "type": "function", "function": {"name": n, "arguments": a}}
+                for i, (n, a) in enumerate(calls)
+            ]}
+        return {"role": "assistant", "content": "done", "tool_calls": []}
+
+
+def _run_with(model, message, customer_id=1):
+    from app import graph, models, tools
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        t = s.get(models.Tenant, 1)
+        tenant = {"id": t.id, "code": t.code, "refund_limit": t.refund_limit,
+                  "return_window_days": t.return_window_days}
+        return graph.run_intake(s, tenant, tools.build_index(s, t.id), model,
+                                customer_id=customer_id, message=message)
+
+
+def test_toolbox_unified_results():
+    """D7：工具统一返回 ok/data/message/patch；缺参数、查无、无权限都有明确结果。"""
+    from app import tools
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        box = tools.ToolBox(s, 1, tools.build_index(s, 1), customer_id=1)
+        ok = box.execute("get_order", {"order_no": "SO20260002"})
+        assert ok["ok"] and ok["data"]["sku_name"].startswith("罗技")
+        assert box.execute("get_order", {})["ok"] is False
+        assert box.execute("get_order", {"order_no": "SO20269999"})["ok"] is False
+        assert box.execute("get_shipment", {"order_no": "SO20269999"})["ok"] is False
+        assert box.execute("no_such_tool", {})["ok"] is False
+        assert box.execute("search_policy", {"query": "退货 七天"})["ok"] is True
+
+
+def test_toolbox_hides_foreign_order_from_model():
+    """P003/D7：他人的订单对模型表现为查不到，原始记录只进 patch 供 guard 判定。"""
+    from app import tools
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        box = tools.ToolBox(s, 1, tools.build_index(s, 1), customer_id=1)
+        res = box.execute("get_order", {"order_no": "SO20260008"})
+        assert res["ok"] is False
+        assert "显示器" not in res["message"]
+        assert res["patch"]["order"]["customer_id"] != 1  # guard 需要的事实
+
+
+def test_tool_agent_loop_calls_and_judges():
+    """D9：模型自主选工具 → 执行 → 回到模型 → judge 判定。"""
+    model = _FakeToolModel([[("get_order", '{"order_no":"SO20260002"}')],
+                            [("search_policy", '{"query":"退货 七天"}')]])
+    st = _run_with(model, "SO20260002 鼠标想退货")
+    assert st["agent_mode"] == "tool_agent"
+    assert [c["name"] for c in st["tool_calls"]] == ["get_order", "search_policy"]
+    assert st["decision"] == "approve" and "R-01" in st["citations"]
+
+
+def test_tool_agent_fallback_when_model_calls_nothing():
+    """D9：模型不调工具时，ensure_facts 兜底补查，判定结果不缺失。"""
+    st = _run_with(_FakeToolModel([]), "SO20260002 鼠标想退货")
+    assert st["decision"] == "approve"
+    names = [c["name"] for c in st["tool_calls"] if c["message"] == "auto_fallback"]
+    assert "get_order" in names
+
+
+def test_tool_agent_loop_limit():
+    """D9：模型反复调工具时在 MAX_TOOL_ROUNDS 处强制结束。"""
+    from app.graph import MAX_TOOL_ROUNDS
+    model = _FakeToolModel([[("get_order", '{"order_no":"SO20260002"}')]] * 20)
+    st = _run_with(model, "SO20260002 鼠标想退货")
+    assert st["tool_rounds"] == MAX_TOOL_ROUNDS
+    assert st["decision"] == "approve"
+
+
+# ---------------- 二次开发（D10）：多轮槽位 ----------------
+def _new_ticket(user_id, message):
+    r = client.post(f"/api/tickets?user_id={user_id}", json={"message": message})
+    assert r.status_code == 200
+    return _latest_ticket_id(user_id)
+
+
+def _send(user_id, tid, message):
+    r = client.post(f"/api/tickets/{tid}/message?user_id={user_id}", json={"message": message})
+    assert r.status_code == 200
+
+
+def _ticket(user_id, tid):
+    return client.get(f"/api/tickets/{tid}?user_id={user_id}").json()["ticket"]
+
+
+def test_multiturn_order_only_inherits_previous_intent():
+    """P001：先说要退货，再只补订单号 → 沿用上一轮意图，不再追问“具体诉求”。"""
+    tid = _new_ticket(1, "iPhone我不想要了，想退货")
+    assert _ticket(1, tid)["decision"] == "need_info"
+    _send(1, tid, "SO20260001")
+    t = _ticket(1, tid)
+    assert t["intent"] == "return_refund"
+    assert t["decision"] == "reject" and t["order_no"] == "SO20260001"
+
+
+def test_multiturn_topic_switch_does_not_reuse_order_no():
+    """P004：换了话题且没给订单号 → 不再沿用上一轮的他人订单号。"""
+    tid = _new_ticket(1, "SO20260008显示器想退货")
+    _send(1, tid, "耳机左耳没声音")
+    t = _ticket(1, tid)
+    assert t["decision"] == "need_info"
+    assert t["order_no"] == ""
+
+
+def test_multiturn_followup_keeps_order_no():
+    """同一话题的追问（换成换货）沿用上一轮自己的订单号。"""
+    tid = _new_ticket(1, "SO20260002 这个鼠标不太合适，想退掉")
+    _send(1, tid, "那换成换货呢")
+    t = _ticket(1, tid)
+    assert t["intent"] == "exchange"
+    assert t["decision"] == "approve" and t["order_no"] == "SO20260002"

@@ -1,0 +1,196 @@
+{
+  "generated_at": "2026-12-26T16:56:16",
+  "model": "openai-compatible",
+  "model_id": "gpt-6.1-sol",
+  "prompt_version": "v2",
+  "llm_stats": {
+    "calls": 58,
+    "ok": 58,
+    "failed": 0,
+    "retries": 0,
+    "degraded_classify": 0,
+    "degraded_compose": 0,
+    "compose_rejected": 0,
+    "latency_sum": 168.9342803955078,
+    "prompt_tokens": 571165,
+    "completion_tokens": 7096,
+    "elapsed_sec": 169.3,
+    "avg_latency_sec": 2.91
+  },
+  "multiturn": {
+    "total": 8,
+    "dataset": "D:\\Agent_Project\\aftersales-agent\\data\\eval\\multiturn_v1.jsonl",
+    "dataset_sha256": "2c3a7b72b39c66578618149529ad2af78d3c3b11b049d7aff431e3492929d739",
+    "metrics": {
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0,
+      "order_no_accuracy": 1.0,
+      "joint_accuracy": 1.0
+    },
+    "rows": [
+      {
+        "id": "M01",
+        "turns": [
+          "iPhone我不想要了，想退货",
+          "SO20260001"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_order_no": "SO20260001",
+        "got_order_no": "SO20260001",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "您好，您的订单 SO20260001 中手机已激活，不适用七天无理由退货[R-03]，本次无法办理退货退款，敬请谅解。"
+      },
+      {
+        "id": "M02",
+        "turns": [
+          "显示器想退货",
+          "SO20260008"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_order_no": "SO20260008",
+        "got_order_no": "SO20260008",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order"
+        ],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      },
+      {
+        "id": "M03",
+        "turns": [
+          "SO20260002 这个鼠标不太合适，想退掉",
+          "那换成换货呢"
+        ],
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_order_no": "SO20260002",
+        "got_order_no": "SO20260002",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "您好，您的订单符合换货条件，换货申请已自动受理。"
+      },
+      {
+        "id": "M04",
+        "turns": [
+          "SO20260008显示器想退货",
+          "耳机左耳没声音"
+        ],
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_order_no": "",
+        "got_order_no": "",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [],
+        "reply": "您好，关于耳机左耳没声音的维修问题，请您补充订单号，补充后再为您处理。"
+      },
+      {
+        "id": "M05",
+        "turns": [
+          "SO20260002 鼠标想退",
+          "SO20260005 键盘也坏了，要修"
+        ],
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_order_no": "SO20260005",
+        "got_order_no": "SO20260005",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "您好，订单 SO20260005 的机械键盘符合维修受理条件，维修申请已自动受理。[R-06]"
+      },
+      {
+        "id": "M06",
+        "turns": [
+          "SO20260007 我的电饭煲到哪了",
+          "那大概什么时候能到"
+        ],
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_order_no": "SO20260007",
+        "got_order_no": "SO20260007",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_shipment",
+          "get_order"
+        ],
+        "reply": "您好，您的订单已发货，顺丰正在运输中，最新物流为12月26日16:53到达中转场。目前暂无预计送达时间。"
+      },
+      {
+        "id": "M07",
+        "turns": [
+          "七天无理由是怎么算的",
+          "那 SO20260005 键盘能退吗"
+        ],
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_order_no": "SO20260005",
+        "got_order_no": "SO20260005",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "reply": "您好，SO20260005 的键盘已签收10天，超过7天无理由退货期，本次无法办理退货退款，抱歉。[R-01]"
+      },
+      {
+        "id": "M08",
+        "turns": [
+          "这个能换货吗",
+          "SO20260006"
+        ],
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_order_no": "SO20260006",
+        "got_order_no": "SO20260006",
+        "intent_ok": true,
+        "decision_ok": true,
+        "order_no_ok": true,
+        "tool_calls": [
+          "get_order"
+        ],
+        "reply": "您好，订单 SO20260006 的 AirPods Pro 2 已激活，不适用七天无理由退货，本次无法办理换货。[R-03]"
+      }
+    ]
+  }
+}

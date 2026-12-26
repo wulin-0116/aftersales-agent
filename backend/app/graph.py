@@ -10,6 +10,9 @@
 """
 from __future__ import annotations
 
+import json
+import os
+import time
 from typing import Any, TypedDict
 
 from langgraph.graph import END, StateGraph
@@ -17,8 +20,16 @@ from sqlalchemy.orm import Session
 
 from . import tools
 from .guard import assess, mask_sensitive
-from .llm import MockModel
+from .llm import AGENT_SYSTEM_V1, LLMCallError, MockModel
 from .retrieval import BM25Index
+
+# 二次开发（D9）：模型驱动 Tool Calling 的开关与循环上限
+# 规则模型（MockModel）没有 chat_tools，自动走原来的固定取数路径
+USE_TOOL_AGENT = os.getenv("USE_TOOL_AGENT", "1") != "0"
+MAX_TOOL_ROUNDS = int(os.getenv("MAX_TOOL_ROUNDS", "6"))
+# 二次开发（D10）：多轮槽位开关，设为 0 用于消融对比（等同于改造前的单轮行为）
+USE_MULTITURN = os.getenv("USE_MULTITURN", "1") != "0"
+BUSINESS_INTENTS = {"return_refund", "exchange", "repair"}
 
 INTENT_CATEGORY = {
     "return_refund": "return",
@@ -59,19 +70,73 @@ class AgentState(TypedDict, total=False):
     reply: str
     approval_decision: str
     approval_note: str
+    # 二次开发（D9）：Tool Calling 轨迹
+    agent_messages: list[dict[str, Any]]
+    tool_calls: list[dict[str, Any]]
+    tool_rounds: int
+    agent_mode: str
+    # 二次开发（D10）：多轮上下文（由 api 层从上一轮 state 带入）
+    prev_intent: str
+    prev_decision: str
+    prev_order_no: str
+    inherited: dict[str, Any]
+
+
+_ORDER_ONLY_FILLER = {"订单", "订单号", "单号", "这个", "这单", "是", "的", "订单是", "就是", "那", "嗯", "哦", "好的"}
+_ANAPHORA = ("这单", "那单", "这个订单", "那笔", "这笔", "它", "这台", "这个", "那个", "上面那个")
+
+
+def is_order_only(message: str) -> bool:
+    """消息里除订单号和语气词外没有别的内容（用户只是在补订单号）。"""
+    rest = tools.ORDER_NO_RE.sub("", message.upper())
+    rest = "".join(ch for ch in rest if ch.strip() and ch not in "，。,.!！?？~、")
+    return rest in _ORDER_ONLY_FILLER or rest == ""
 
 
 def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
     def classify(state: AgentState) -> AgentState:
-        # 先抽订单号：有没有订单号会改变意图判定的口径（政策咨询 vs 具体诉求）
-        # 多轮指代：本轮没提订单号时，沿用该工单上一次的订单号
-        # （客户追问"那换成换货呢"时不应该再要一遍订单号）
-        order_no = tools.extract_order_no(state["message"]) or state.get("order_no_hint", "")
-        result = model.classify(state["message"], order_hint=order_no)
+        msg = state["message"]
+        explicit = tools.extract_order_no(msg)
+        prev_intent = state.get("prev_intent", "")
+        prev_decision = state.get("prev_decision", "")
+        prev_order = state.get("prev_order_no", "")
+        if not USE_MULTITURN:
+            prev_intent = prev_decision = prev_order = ""
+        order_only = is_order_only(msg)
+
+        # D10：只补了订单号且上一轮有业务意图 → 沿用上一轮意图，不再让模型对着一个订单号猜
+        if order_only and prev_intent in BUSINESS_INTENTS:
+            intent, confidence, inherited_intent = prev_intent, 0.9, True
+        else:
+            context = ""
+            if prev_intent:
+                context = f"上一轮意图：{prev_intent}（仅作参考；如果本轮换了话题，以本轮为准）"
+            result = model.classify(msg, order_hint=explicit or prev_order, context=context)
+            intent, confidence, inherited_intent = result["intent"], result.get("confidence", 0.5), False
+
+        # D10：订单号槽位。本轮明确给了就用新的；否则在“同一话题 / 补信息 / 指代”时沿用上一轮，
+        # 换了话题且没给订单号时不沿用（修 P004）
+        if explicit:
+            order_no = explicit
+        elif prev_order and (
+            order_only
+            or inherited_intent
+            or prev_decision in {"need_info", "approve", "pending_approval"}
+            or any(w in msg for w in _ANAPHORA)
+        ):
+            order_no = prev_order
+        else:
+            order_no = ""
+
         return {
-            "intent": result["intent"],
-            "confidence": result.get("confidence", 0.5),
+            "intent": intent,
+            "confidence": confidence,
             "order_no": order_no,
+            "inherited": {
+                "intent": inherited_intent,
+                "order_no": bool(order_no and not explicit),
+                "prev_intent": prev_intent,
+            },
         }
 
     def gather(state: AgentState) -> AgentState:
@@ -140,16 +205,128 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
     def branch(state: AgentState) -> str:
         return "await_approval" if state.get("requires_approval") else "respond"
 
+    # ---------------- 二次开发（D9）：模型驱动 Tool Calling 的 agent 循环 ----------------
+    def agent(state: AgentState) -> AgentState:
+        """模型带工具定义决策：有 tool_calls 就去执行，没有就结束。"""
+        msgs = state.get("agent_messages")
+        if not msgs:
+            msgs = [
+                {"role": "system", "content": AGENT_SYSTEM_V1},
+                {
+                    "role": "user",
+                    "content": (
+                        f"意图：{state.get('intent', 'other')}\n"
+                        f"订单号：{state.get('order_no') or '未提供'}\n"
+                        f"客户消息：{state['message']}"
+                    ),
+                },
+            ]
+        try:
+            resp = model.chat_tools(msgs, tools.TOOL_SCHEMAS, temperature=0.0, node="agent")
+        except LLMCallError:
+            # 模型不可用：不中断，交给 ensure_facts 按固定流程补查（等价于降级回原路径）
+            return {"agent_messages": msgs, "agent_mode": "tool_agent_degraded"}
+        return {"agent_messages": msgs + [resp], "agent_mode": "tool_agent"}
+
+    def agent_branch(state: AgentState) -> str:
+        msgs = state.get("agent_messages") or []
+        last = msgs[-1] if msgs else {}
+        if last.get("tool_calls") and state.get("tool_rounds", 0) < MAX_TOOL_ROUNDS:
+            return "tools"
+        return "ensure_facts"
+
+    def run_tools(state: AgentState) -> AgentState:
+        msgs = list(state.get("agent_messages") or [])
+        last = msgs[-1]
+        box = tools.ToolBox(session, state["tenant_id"], index, state["customer_id"])
+        trace = list(state.get("tool_calls") or [])
+        patch: AgentState = {}
+        for tc in last.get("tool_calls", []):
+            name = tc["function"]["name"]
+            try:
+                args = json.loads(tc["function"].get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {}
+                res = {"ok": False, "data": None, "message": "参数不是合法 JSON", "patch": {}}
+                trace.append({"round": state.get("tool_rounds", 0) + 1, "name": name, "args": args,
+                              "ok": False, "message": res["message"], "elapsed_ms": 0})
+            else:
+                t0 = time.time()
+                res = box.execute(name, args)
+                elapsed = int((time.time() - t0) * 1000)
+                trace.append({
+                    "round": state.get("tool_rounds", 0) + 1, "name": name, "args": args,
+                    "ok": res["ok"], "message": res["message"][:120], "elapsed_ms": elapsed,
+                })
+            for k, v in res["patch"].items():
+                if k == "evidence":
+                    cur = list(patch.get("evidence") or state.get("evidence") or [])
+                    have = {e["code"] for e in cur}
+                    patch["evidence"] = cur + [e for e in v if e["code"] not in have]
+                else:
+                    patch[k] = v
+            msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": res["message"]})
+        patch.update(agent_messages=msgs, tool_calls=trace, tool_rounds=state.get("tool_rounds", 0) + 1)
+        return patch
+
+    def ensure_facts(state: AgentState) -> AgentState:
+        """必要事实兜底：模型漏调工具时按固定流程补齐，保证 guard 的输入不缺失。
+        这是防回归的安全网——模型可以多查少查，但判定所需的事实一定在。"""
+        patch: AgentState = {}
+        trace = list(state.get("tool_calls") or [])
+        order_no = state.get("order_no", "")
+        intent = state.get("intent", "other")
+
+        def auto(name: str, fn, **kw):
+            t0 = time.time()
+            out = fn()
+            trace.append({"round": 0, "name": name, "args": kw, "ok": out is not None,
+                          "message": "auto_fallback", "elapsed_ms": int((time.time() - t0) * 1000)})
+            return out
+
+        called = {c.get("name") for c in trace if c.get("message") != "auto_fallback"}
+        if intent in BUSINESS_INTENTS | {"order_query"} and order_no and state.get("order") is None \
+                and "get_order" not in called:
+            patch["order"] = auto("get_order", lambda: tools.get_order(session, state["tenant_id"], order_no),
+                                  order_no=order_no)
+        if intent == "order_query" and order_no and state.get("shipment") is None and patch.get("order", state.get("order")) \
+                and "get_shipment" not in called:
+            patch["shipment"] = auto("get_shipment",
+                                     lambda: tools.get_shipment(session, state["tenant_id"], order_no),
+                                     order_no=order_no)
+        if intent == "policy_qa" and not (patch.get("evidence") or state.get("evidence")):
+            hint = INTENT_QUERY_HINT.get(intent, "")
+            query = f"{state['message']} {hint}".strip()
+            patch["evidence"] = auto(
+                "search_policy",
+                lambda: tools.search_policy(index, query, category=INTENT_CATEGORY.get(intent), k=3),
+                query=query,
+            ) or []
+        if patch:
+            patch["tool_calls"] = trace
+        return patch
+
     graph = StateGraph(AgentState)
     graph.add_node("classify", classify)
-    graph.add_node("gather", gather)
     graph.add_node("judge", judge)
     graph.add_node("await_approval", await_approval)
     graph.add_node("respond", respond)
-
     graph.set_entry_point("classify")
-    graph.add_edge("classify", "gather")
-    graph.add_edge("gather", "judge")
+
+    if USE_TOOL_AGENT and hasattr(model, "chat_tools"):
+        graph.add_node("agent", agent)
+        graph.add_node("tools", run_tools)
+        graph.add_node("ensure_facts", ensure_facts)
+        graph.add_edge("classify", "agent")
+        graph.add_conditional_edges("agent", agent_branch, {"tools": "tools", "ensure_facts": "ensure_facts"})
+        graph.add_edge("tools", "agent")
+        graph.add_edge("ensure_facts", "judge")
+    else:
+        # 原项目的固定取数路径（规则模型、或 USE_TOOL_AGENT=0 的消融对比）
+        graph.add_node("gather", gather)
+        graph.add_edge("classify", "gather")
+        graph.add_edge("gather", "judge")
+
     graph.add_conditional_edges("judge", branch, {"await_approval": "await_approval", "respond": "respond"})
     graph.add_edge("await_approval", END)
     graph.add_edge("respond", END)
@@ -183,13 +360,19 @@ def run_intake(
     customer_id: int,
     message: str,
     order_hint: str = "",
+    context: dict | None = None,
 ) -> AgentState:
+    """context（D10）：上一轮工单状态 {"intent","decision","order_no"}，用于多轮槽位继承。"""
     graph = build_intake_graph(session, tenant, index, model or MockModel())
+    ctx = context or {}
     state: AgentState = {
         "tenant_id": tenant["id"],
         "customer_id": customer_id,
         "message": message,
         "order_no_hint": order_hint,
+        "prev_intent": ctx.get("intent", ""),
+        "prev_decision": ctx.get("decision", ""),
+        "prev_order_no": ctx.get("order_no", "") or order_hint,
     }
     return graph.invoke(state)
 
