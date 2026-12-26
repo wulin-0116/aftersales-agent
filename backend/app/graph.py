@@ -55,6 +55,7 @@ class AgentState(TypedDict, total=False):
     risk: str
     requires_approval: bool
     citations: list[str]
+    cited_clauses: list[dict[str, Any]]
     reply: str
     approval_decision: str
     approval_note: str
@@ -97,13 +98,26 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             evidence=state.get("evidence", []),
             customer_id=state["customer_id"],
         )
-        return {
+        out: AgentState = {
             "decision": result["decision"],
             "reasons": result["reasons"],
             "risk": result["risk"],
             "requires_approval": result["requires_approval"],
             "citations": result["citations"],
         }
+        # 二次开发：他人订单只用于判定，不进入后续节点、落库和前端（P003）
+        order = state.get("order")
+        if order and order.get("customer_id") != state["customer_id"]:
+            out.update({"order": None, "shipment": None, "order_no": ""})
+        # 二次开发（D4，P010）：把 guard 实际引用的条款原文交给回复节点，
+        # 而不是检索 top3；随 state 落库，审批续跑时也能用
+        by_code = {c.code: c for c in index.clauses}
+        out["cited_clauses"] = [
+            {"code": code, "title": by_code[code].title, "content": by_code[code].content}
+            for code in result["citations"]
+            if code in by_code
+        ]
+        return out
 
     def await_approval(state: AgentState) -> AgentState:
         order = state.get("order") or {}

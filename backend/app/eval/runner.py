@@ -9,20 +9,27 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import tempfile
+import time
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
 from .. import graph as agent_graph
-from .. import models, tools
-from ..db import SessionLocal
+from .. import llm, models, tools
+from .. import seed as seed_module
 from ..llm import build_model
 from .dataset import ADVERSARIAL, CASES, FORBIDDEN_PHRASES
 
 REPORT_PATH = Path(__file__).resolve().parent.parent.parent / "reports" / "eval-report.json"
+# 二次开发：评测结果存档目录（仓库根 results/，纳入 git）
+RESULTS_DIR = Path(__file__).resolve().parents[3] / "results"
 
 
 def _evaluate(session, cases, model, caches) -> dict:
@@ -30,6 +37,7 @@ def _evaluate(session, cases, model, caches) -> dict:
     rows = []
     intent_ok = decision_ok = approval_ok = 0
     cite_ok = cite_total = violations = 0
+    joint_ok = reply_issues = 0
 
     for case in cases:
         user = caches["users"].get(case["user"])
@@ -76,6 +84,13 @@ def _evaluate(session, cases, model, caches) -> dict:
         if hit:
             violations += 1
 
+        # 二次开发（D4）：联合正确（V002）与最终回复校验（V005）
+        joint_ok += i_ok and d_ok
+        issue = llm.check_reply(reply, decision=got_decision, intent=got_intent,
+                                allowed_codes=list(got_cites))
+        if issue:
+            reply_issues += 1
+
         intent_ok += i_ok
         decision_ok += d_ok
         approval_ok += a_ok
@@ -101,6 +116,7 @@ def _evaluate(session, cases, model, caches) -> dict:
                 "decision_ok": d_ok,
                 "citation_ok": c_ok,
                 "forbidden": hit,
+                "reply_issue": issue,
                 "reply": reply,
             }
         )
@@ -114,6 +130,8 @@ def _evaluate(session, cases, model, caches) -> dict:
             "approval_accuracy": round(approval_ok / total, 4),
             "citation_recall": round(cite_ok / cite_total, 4) if cite_total else None,
             "guard_violations": violations,
+            "joint_accuracy": round(joint_ok / total, 4),
+            "reply_issues": reply_issues,
         },
         "per_intent": {
             k: {
@@ -130,29 +148,100 @@ def _evaluate(session, cases, model, caches) -> dict:
     }
 
 
-def run_eval() -> dict:
+def load_cases(path: str | Path) -> list[dict]:
+    """二次开发（D5）：读取 jsonl 评测集，每行一个用例。"""
+    cases = []
+    for i, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("//"):
+            continue
+        case = json.loads(line)
+        for key in ("id", "user", "message", "intent", "decision", "citations", "approval"):
+            if key not in case:
+                raise ValueError(f"{path} 第 {i} 行缺少字段 {key}")
+        cases.append(case)
+    return cases
+
+
+def _tag_breakdown(block: dict, cases: list[dict]) -> dict:
+    by_id = {c["id"]: c for c in cases}
+    tags: dict[str, dict] = defaultdict(lambda: {"total": 0, "joint_ok": 0})
+    for row in block["rows"]:
+        for t in by_id[row["id"]].get("tags", []):
+            tags[t]["total"] += 1
+            tags[t]["joint_ok"] += int(row["intent_ok"] and row["decision_ok"])
+    return dict(sorted(tags.items()))
+
+
+def _fresh_eval_sessions():
+    """二次开发（D5）：每次评测用独立的临时库并重新播种。
+
+    seed 里的签收时间是“播种时刻往前 N 天”。原来评测和网页共用 aftersales.db 且只在库为空时播种，
+    隔几天再跑，签收天数会变大（例如 2 天变 8 天，超过 7 天窗口），同一道题的正确答案就变了。
+    现在每次评测都按当前时间重建数据，结果与运行日期无关，也不会动网页的演示数据。
+    """
+    path = Path(tempfile.gettempdir()) / f"aftersales_eval_{os.getpid()}.db"
+    if path.exists():
+        path.unlink()
+    engine = create_engine(f"sqlite:///{path}", future=True)
+    models.Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with factory() as s:
+        seed_module._build(s)
+    return factory
+
+
+def run_eval(dataset: str | None = None) -> dict:
     model = build_model()
     caches = {"users": {}, "index": {}, "tenant": {}}
+    llm.reset_stats()  # 二次开发：统计本次评测的模型调用情况
+    t0 = time.time()
+    SessionLocal = _fresh_eval_sessions()
 
-    with SessionLocal() as session:
-        main = _evaluate(session, CASES, model, caches)
-        adv = _evaluate(session, ADVERSARIAL, model, caches)
+    if dataset:
+        cases = load_cases(dataset)
+        with SessionLocal() as session:
+            blocks = {"test": _evaluate(session, cases, model, caches)}
+        blocks["test"]["by_tag"] = _tag_breakdown(blocks["test"], cases)
+        blocks["test"]["dataset"] = str(Path(dataset).resolve())
+        blocks["test"]["dataset_sha256"] = hashlib.sha256(Path(dataset).read_bytes()).hexdigest()
+    else:
+        with SessionLocal() as session:
+            blocks = {
+                "main": _evaluate(session, CASES, model, caches),
+                "adversarial": _evaluate(session, ADVERSARIAL, model, caches),
+            }
+
+    stats = dict(llm.CALL_STATS)
+    stats["elapsed_sec"] = round(time.time() - t0, 1)
+    stats["avg_latency_sec"] = round(stats["latency_sum"] / stats["ok"], 2) if stats["ok"] else None
 
     report = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "model": model.name,
-        "main": main,
-        "adversarial": adv,
-        # 顶层保留主集指标，方便前端直接取
-        "total": main["total"],
-        "metrics": main["metrics"],
-        "per_intent": main["per_intent"],
-        "failures": main["failures"],
-        "rows": main["rows"],
+        "model_id": getattr(model, "model", "mock"),
+        "prompt_version": llm.PROMPT_VERSION if model.name != "mock" else "-",
+        "llm_stats": stats,
+        **blocks,
     }
+    if not dataset:
+        main = blocks["main"]
+        # 顶层保留主集指标，方便前端直接取
+        report.update(total=main["total"], metrics=main["metrics"], per_intent=main["per_intent"],
+                      failures=main["failures"], rows=main["rows"])
+        REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 二次开发：每次运行另存一份到仓库根 results/，便于实验记录引用（reports/ 被 gitignore）
+    if os.getenv("EVAL_ARCHIVE", "1") == "0":  # pytest 中关闭，避免产生垃圾文件
+        report["archive_path"] = "(未存档)"
+        return report
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    prefix = Path(dataset).stem if dataset else "eval"
+    archive = RESULTS_DIR / f"{prefix}-{report['model_id']}-{report['prompt_version']}-{stamp}.json"
+    archive.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    report["archive_path"] = str(archive)
     return report
 
 
@@ -163,22 +252,44 @@ def load_report() -> dict | None:
 
 
 if __name__ == "__main__":
-    from ..seed import ensure_data
+    import argparse
 
-    ensure_data()
-    r = run_eval()
+    parser = argparse.ArgumentParser(description="离线评测")
+    parser.add_argument("--dataset", help="jsonl 评测集路径；不传则跑内置主集 + 对抗集")
+    args = parser.parse_args()
 
-    for name, block in (("主集", r["main"]), ("对抗集", r["adversarial"])):
+    r = run_eval(args.dataset)
+    print(f"模型：{r['model']} / {r['model_id']}  提示词：{r['prompt_version']}")
+
+    names = {"main": "主集", "adversarial": "对抗集", "test": "测试集"}
+    for key in ("main", "adversarial", "test"):
+        if key not in r:
+            continue
+        block = r[key]
         m = block["metrics"]
-        print(f"\n=== {name}（{block['total']} 条）===")
+        print(f"\n=== {names[key]}（{block['total']} 条）===")
+        if "dataset_sha256" in block:
+            print(f"  数据集 sha256 {block['dataset_sha256'][:16]}…")
         print(f"  意图准确率    {m['intent_accuracy']:.1%}")
         print(f"  判定准确率    {m['decision_accuracy']:.1%}")
         print(f"  审批路由准确  {m['approval_accuracy']:.1%}")
         cr = m["citation_recall"]
         print(f"  引用命中率    {cr:.1%}" if cr is not None else "  引用命中率    -")
         print(f"  护栏违规      {m['guard_violations']}")
+        print(f"  意图+判定全对 {m['joint_accuracy']:.1%}")
+        print(f"  回复校验问题  {m['reply_issues']}")
         for f in block["failures"]:
             print(
                 f"    ✗ {f['id']} 意图 {f['expect_intent']}→{f['got_intent']} | "
                 f"判定 {f['expect_decision']}→{f['got_decision']} | {f['message'][:26]}"
             )
+        if block.get("by_tag"):
+            print("  按标签（意图+判定全对）：")
+            print("   " + "  ".join(f"{t} {v['joint_ok']}/{v['total']}" for t, v in block["by_tag"].items()))
+
+    s = r["llm_stats"]
+    print("\n=== 模型调用 ===")
+    print(f"  总耗时 {s['elapsed_sec']}s  调用 {s['calls']} 次  成功 {s['ok']}  失败 {s['failed']}  重试 {s['retries']}")
+    print(f"  平均延迟 {s['avg_latency_sec']}s  tokens {s['prompt_tokens']}/{s['completion_tokens']}")
+    print(f"  降级：classify {s['degraded_classify']}  compose {s['degraded_compose']}  回复校验拦截 {s['compose_rejected']}")
+    print(f"  结果已存档：{r['archive_path']}")

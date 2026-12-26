@@ -13,6 +13,10 @@ _TMP = Path(tempfile.gettempdir()) / "aftersales_test.db"
 if _TMP.exists():
     _TMP.unlink()
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP}"
+# 二次开发：测试固定使用规则模型（结果确定、不花钱），并且不往 results/ 存档。
+# 预先设为空串，load_dotenv 不会覆盖已存在的变量，.env 中的真实配置因此不生效。
+os.environ["LLM_BASE_URL"] = ""
+os.environ["EVAL_ARCHIVE"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -213,3 +217,57 @@ def test_stats_tenant_isolated():
 
     assert b["total"] >= 1
     assert a2["total"] == a["total"], "B 租户的工单不应污染 A 租户的统计"
+
+
+
+
+# ---------------- 二次开发新增：后端修复回归测试（P003 / P005 / P006） ----------------
+# 用户 id：1 张伟(TA客户) 2 李娜(TA客户) 4 主管老陈(TA) 5 王强(TB客户)
+
+
+def _latest_ticket_id(user_id):
+    return client.get(f"/api/tickets?user_id={user_id}").json()["items"][0]["id"]
+
+
+def test_foreign_order_not_exposed():
+    """P003：张伟提李娜的订单，工单详情和执行链路都不能出现该订单信息。"""
+    r = client.post("/api/tickets?user_id=1", json={"message": "SO20260008显示器想退货"})
+    assert r.status_code == 200
+    tid = _latest_ticket_id(1)
+
+    detail = client.get(f"/api/tickets/{tid}?user_id=1").json()
+    assert detail["order"] is None
+
+    trace = client.get(f"/api/tickets/{tid}/trace?user_id=1").json()
+    gather = next(s for s in trace["steps"] if s["node"] == "gather")
+    assert gather["output"]["sku"] is None
+    assert gather["output"]["amount"] is None
+
+
+def test_cannot_post_to_others_ticket():
+    """P005：同租户其他客户、主管都不能往别人的工单里发消息。"""
+    client.post("/api/tickets?user_id=1", json={"message": "SO20260002 想退掉"})
+    tid = _latest_ticket_id(1)
+
+    r_other = client.post(f"/api/tickets/{tid}/message?user_id=2", json={"message": "你好"})
+    assert r_other.status_code == 404
+    r_staff = client.post(f"/api/tickets/{tid}/message?user_id=4", json={"message": "你好"})
+    assert r_staff.status_code == 403
+
+
+def test_pending_ticket_not_overwritten():
+    """P006：待审批工单再发消息，状态保持 pending_approval，主管仍可审批。"""
+    client.post("/api/tickets?user_id=2", json={"message": "SO20260008 显示器想退货"})
+    tid = _latest_ticket_id(2)
+    status = lambda: client.get(f"/api/tickets/{tid}?user_id=2").json()["ticket"]["status"]
+    assert status() == "pending_approval"
+
+    r = client.post(f"/api/tickets/{tid}/message?user_id=2", json={"message": "你好"})
+    assert r.status_code == 200
+    assert status() == "pending_approval"
+
+    resp = client.post(
+        f"/api/tickets/{tid}/decision?user_id=4",
+        json={"decision": "approve", "note": "通过"},
+    )
+    assert resp.status_code == 200

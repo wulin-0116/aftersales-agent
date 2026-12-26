@@ -125,6 +125,9 @@ def get_ticket(
     order = None
     if ticket.order_no:
         order = tools.get_order(session, user.tenant_id, ticket.order_no)
+        # 二次开发：订单必须属于工单的客户（P003）
+        if order and order.get("customer_id") != ticket.customer_id:
+            order = None
         if order:
             order.pop("customer_id", None)
 
@@ -226,6 +229,28 @@ def _chunks(text: str, size: int = 3):
     for i in range(0, len(text), size):
         yield text[i : i + size]
 
+PENDING_NOTICE = "您的申请正在人工审核中，审核结果出来后会第一时间通知您。"
+
+def _stream_pending_notice(session: Session, ticket: models.Ticket, customer_msg: str):
+    """二次开发（P006）：待审批工单的新消息只记录，不重跑 Agent、不改状态。"""
+    now = datetime.now()
+    session.add(models.Message(ticket_id=ticket.id, role="customer", content=customer_msg,
+                               citations="[]", created_at=now))
+    session.add(models.Message(ticket_id=ticket.id, role="agent", content=PENDING_NOTICE,
+                               citations="[]", created_at=now))
+    session.commit()
+
+    async def event_stream():
+        meta = {"meta": {"ticket_id": ticket.id, "intent": ticket.intent, "decision": ticket.decision,
+                         "requires_approval": True, "citations": [], "evidence": [], "reasons": []}}
+        yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
+        for piece in _chunks(PENDING_NOTICE):
+            yield f"data: {json.dumps({'delta': piece}, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(0.018)
+        yield f"data: {json.dumps({'done': True}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
 
 def _stream_reply(session: Session, ticket: models.Ticket, customer: models.User, message: str):
     """跑一遍 Agent、落库，再把答复按 SSE 分片下发。
@@ -310,8 +335,17 @@ async def send_message(
     ticket = session.get(models.Ticket, ticket_id)
     if ticket is None or ticket.tenant_id != customer.tenant_id:
         raise HTTPException(404, "ticket not found")
+    # 二次开发：只有工单本人（客户）能追加消息（P005）
+    if customer.role != "customer":
+        raise HTTPException(403, "只有客户可以追加消息")
+    if ticket.customer_id != customer.id:
+        raise HTTPException(404, "ticket not found")
+    # 二次开发：待审批期间不重跑 Agent，避免覆盖审批状态（P006）
+    if ticket.status == "pending_approval":
+        return _stream_pending_notice(session, ticket, message)
 
     return _stream_reply(session, ticket, customer, message)
+
 
 
 @router.post("/tickets/{ticket_id}/decision")
