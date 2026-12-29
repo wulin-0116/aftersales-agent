@@ -93,7 +93,8 @@ class Ticket(Base):
     order_no: Mapped[str] = mapped_column(String(32), default="")
     intent: Mapped[str] = mapped_column(String(24), default="")
     status: Mapped[str] = mapped_column(String(24), default="open")
-    # open / pending_approval / resolved / rejected
+    # open / pending_approval / handed_off / pending_info / resolved / rejected
+    # 二次开发（F008/P007）：handed_off 待人工接手，pending_info 待客户补信息（原来都记成 resolved）
     decision: Mapped[str] = mapped_column(String(24), default="")   # approve / reject / need_info
     risk: Mapped[str] = mapped_column(String(8), default="low")     # low / mid / high
     requires_approval: Mapped[bool] = mapped_column(Boolean, default=False)

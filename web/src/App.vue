@@ -27,15 +27,23 @@ const draft = ref('')
 const sending = ref(false)
 const deciding = ref<'approve' | 'reject' | ''>('') // 二次开发（P015）：审批处理中，防重复点击
 const decideError = ref('')
+const completing = ref(false) // 二次开发（F008）：转人工处理中
+const completeError = ref('')
 const streamText = ref('')
 const meta = ref<any>(null)
 const localMessages = ref<Message[]>([])
 const chatBody = ref<HTMLElement>()
 
 const isCustomer = computed(() => user.value?.role === 'customer')
-const pendingCount = computed(() => tickets.value.filter((t) => t.status === 'pending_approval').length)
+const pendingCount = computed(
+  () => tickets.value.filter((t) => t.status === 'pending_approval' || t.status === 'handed_off').length,
+)
 const canDecide = computed(
   () => detail.value?.ticket.status === 'pending_approval' && user.value?.role !== 'customer',
+)
+// 二次开发（F008）：已转人工的工单，由客服/主管标记处理完毕
+const canComplete = computed(
+  () => detail.value?.ticket.status === 'handed_off' && user.value?.role !== 'customer',
 )
 
 const INTENT_TEXT: Record<string, string> = {
@@ -43,7 +51,12 @@ const INTENT_TEXT: Record<string, string> = {
   repair: '维修', policy_qa: '政策咨询', complaint: '投诉', other: '其他',
 }
 const STATUS_TEXT: Record<string, string> = {
-  open: '进行中', pending_approval: '待审批', resolved: '已解决', rejected: '已驳回',
+  open: '进行中',
+  pending_approval: '待审批',
+  handed_off: '待人工接手', // 二次开发（F008）
+  pending_info: '待补充', // 二次开发（P007）：追问中不再显示已解决
+  resolved: '已解决',
+  rejected: '已驳回',
 }
 const DECISION_TEXT: Record<string, string> = {
   approve: '通过', reject: '驳回', pending_approval: '转人工', need_info: '补充信息',
@@ -54,7 +67,11 @@ const ORDER_STATUS: Record<string, string> = {
 }
 
 function statusPill(s: string) {
-  return s === 'pending_approval' ? 'amber' : s === 'resolved' ? 'teal' : s === 'rejected' ? 'red' : 'gray'
+  if (s === 'pending_approval') return 'amber'
+  if (s === 'handed_off') return 'violet'
+  if (s === 'resolved') return 'teal'
+  if (s === 'rejected') return 'red'
+  return 'gray'
 }
 
 async function loadTickets() {
@@ -149,6 +166,25 @@ async function decide(decision: 'approve' | 'reject') {
     await loadTickets()
   } finally {
     deciding.value = ''
+  }
+}
+
+/** 二次开发（F008）：人工接手后关闭转人工工单。 */
+async function completeHandoff() {
+  if (!detail.value || !user.value || completing.value) return
+  const id = detail.value.ticket.id
+  completing.value = true
+  completeError.value = ''
+  try {
+    await api.completeHandoff(id, user.value.id, '已接手处理')
+  } catch (e) {
+    completeError.value = '操作未成功，已刷新为最新状态'
+  }
+  try {
+    if (activeId.value === id) await openTicket(id)
+    await loadTickets()
+  } finally {
+    completing.value = false
   }
 }
 
@@ -321,7 +357,7 @@ watch(tab, () => {
                 :class="{ me: m.role === 'customer' }"
               >
                 <div class="avatar" :class="m.role === 'customer' ? 'customer' : 'agent'">
-                  {{ m.role === 'customer' ? (user?.name || '客').slice(0, 1) : 'AI' }}
+                  {{ m.role === 'customer' ? (user?.name || '客').slice(0, 1) : m.role === 'system' ? '系' : 'AI' }}
                 </div>
                 <div class="bubble" :class="m.role === 'customer' ? 'customer' : 'agent'">
                   {{ m.content }}
@@ -375,6 +411,48 @@ watch(tab, () => {
                 <div class="kv"><span>签收</span><span>{{ detail.order.delivered_at?.slice(0, 10) || '未签收' }}</span></div>
                 <div class="kv"><span>已激活</span><span>{{ detail.order.activated ? '是' : '否' }}</span></div>
               </template>
+
+              <!-- 二次开发（F008）：转人工交接摘要，只对客服/主管返回 -->
+              <div v-if="detail?.handoff" class="side-block">
+                <div class="side-title">
+                  转人工交接摘要
+                  <span class="pill violet">{{ detail.handoff.trigger_labels.join('、') }}</span>
+                  <span class="pill gray">{{ detail.handoff.rounds }} 轮</span>
+                </div>
+                <div class="handoff-card">
+                  <div class="handoff-digest">{{ detail.handoff.digest }}</div>
+                  <div class="kv"><span>客户诉求</span><span>{{ detail.handoff.request.intent_label }}</span></div>
+                  <div v-if="detail.handoff.order" class="kv">
+                    <span>订单</span>
+                    <span>{{ detail.handoff.order.sku_name }} · ¥{{ detail.handoff.order.amount.toFixed(2) }}</span>
+                  </div>
+                  <div v-if="detail.handoff.request.messages.length" class="handoff-label">客户最近消息</div>
+                  <div v-for="(m, i) in detail.handoff.request.messages" :key="i" class="handoff-msg">{{ m }}</div>
+
+                  <div class="handoff-label">已查事实</div>
+                  <div v-for="(f, i) in detail.handoff.facts" :key="i" class="handoff-line">{{ f }}</div>
+
+                  <div class="handoff-label">判定理由</div>
+                  <div v-for="(r, i) in detail.handoff.judgment.reasons" :key="i" class="handoff-line">{{ r }}</div>
+                  <div class="handoff-cites">
+                    <span class="pill gray">{{ detail.handoff.judgment.decision_label }}</span>
+                    <span v-for="c in detail.handoff.judgment.citations" :key="c" class="pill blue">{{ c }}</span>
+                    <span v-if="detail.handoff.digest_source === 'template'" class="pill gray">模板概述</span>
+                  </div>
+
+                  <div class="handoff-label">待办</div>
+                  <div v-for="(a, i) in detail.handoff.next_actions" :key="i" class="handoff-line">
+                    {{ i + 1 }}. {{ a }}
+                  </div>
+
+                  <div v-if="canComplete" class="approval-actions" style="margin-top: 10px">
+                    <button class="btn primary" :disabled="completing" @click="completeHandoff">
+                      {{ completing ? '处理中…' : '标记已处理' }}
+                    </button>
+                  </div>
+                  <div v-if="completeError" class="reason">{{ completeError }}</div>
+                </div>
+              </div>
 
               <template v-if="detail?.reasons?.length || meta?.reasons?.length">
                 <div class="side-title">判定理由</div>

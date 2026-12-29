@@ -12,10 +12,20 @@ const INTENT_TEXT: Record<string, string> = {
   repair: '维修', policy_qa: '政策咨询', complaint: '投诉', other: '其他',
 }
 const STATUS_TEXT: Record<string, string> = {
-  open: '进行中', pending_approval: '待审批', resolved: '已解决', rejected: '已驳回',
+  open: '进行中',
+  pending_approval: '待审批',
+  handed_off: '待人工接手', // 二次开发（F008）
+  pending_info: '待补充',
+  resolved: '已解决',
+  rejected: '已驳回',
 }
 const STATUS_COLOR: Record<string, string> = {
-  open: '#94a3b8', pending_approval: '#e8a33d', resolved: '#0f766e', rejected: '#be123c',
+  open: '#94a3b8',
+  pending_approval: '#e8a33d',
+  handed_off: '#7c3aed',
+  pending_info: '#64748b',
+  resolved: '#0f766e',
+  rejected: '#be123c',
 }
 const RISK_TEXT: Record<string, string> = { low: '低风险', mid: '中风险', high: '高风险' }
 const RISK_COLOR: Record<string, string> = { low: '#0f766e', mid: '#e8a33d', high: '#be123c' }
@@ -75,7 +85,7 @@ defineExpose({ load })
         <div class="metric">
           <div class="label">转人工率</div>
           <div class="value">{{ (data.escalation_rate * 100).toFixed(1) }}%</div>
-          <div class="foot">{{ data.escalated }} 条需审批 · 自动放行 {{ (data.auto_rate * 100).toFixed(1) }}%</div>
+          <div class="foot">{{ data.escalated }} 条转人工 · 自动放行 {{ (data.auto_rate * 100).toFixed(1) }}%</div>
         </div>
         <div class="metric">
           <div class="label">平均处理时长</div>
@@ -83,12 +93,13 @@ defineExpose({ load })
           <div class="foot">已结案工单口径</div>
         </div>
         <div class="metric">
-          <div class="label">待审批积压</div>
+          <div class="label">待人工积压</div>
           <div class="value" :style="{ color: data.pending_count ? 'var(--amber)' : 'var(--teal)' }">
             {{ data.pending_count }}
           </div>
           <div class="foot">
             {{ data.pending_count ? `最久已等待 ${data.oldest_pending_hours} 小时` : '无积压' }}
+            <template v-if="data.handed_off_count"> · 已转人工 {{ data.handed_off_count }}</template>
           </div>
         </div>
       </div>
@@ -163,11 +174,11 @@ defineExpose({ load })
         <div class="card">
           <div class="card-head">
             <h2>积压最久 5 条</h2>
-            <span class="hint">待审批 · 按等待时长排序</span>
+            <span class="hint">待审批 / 待人工接手 · 按等待时长排序</span>
           </div>
           <div style="padding: 0 16px 12px">
             <div v-if="!data.backlog.length" style="font-size: 12px; color: var(--ink3); padding: 8px 0">
-              当前没有待审批工单。
+              当前没有待处理工单。
             </div>
             <div v-for="b in data.backlog" :key="b.id" class="backlog-row">
               <span class="no">{{ b.ticket_no }}</span>
@@ -184,7 +195,7 @@ defineExpose({ load })
       </div>
 
       <div style="font-size: 11px; color: var(--ink3); margin-top: 4px; line-height: 1.7">
-        口径说明：转人工率 = 需人工审批的工单 / 工单总量；平均处理时长只统计已结案工单
+        口径说明：转人工率 = 需人工审批或已转人工的工单 / 工单总量；平均处理时长只统计已结案工单
         （创建到最终答复）。数据按租户隔离，客户身份无权查看本页。
       </div>
     </template>

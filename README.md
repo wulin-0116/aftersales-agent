@@ -29,6 +29,7 @@
 7. **调用轨迹落库**：模型与工具的每次调用写入 `agent_calls` 表，可按工单查询失败、降级、耗时与 token。
 8. **评测门禁**：每次推送自动跑单测，并用规则模型跑冻结评测集、与基线逐题比对，任何一题退化即失败（`scripts/eval_gate.py`）。
 9. **评测体系**：冻结测试集 `data/eval/test_v1.jsonl`（56 题）与多轮集 `data/eval/multiturn_v1.jsonl`（8 条）；`runner.py` 支持 `--dataset` / `--multiturn`、回复校验、联合指标、工具调用统计、结果存档。
+10. **转人工与交接摘要**：投诉、客户主动要求人工、多轮未解决时转人工；给客服/主管生成交接摘要（转人工原因、诉求、订单、已查事实、判定理由、待办），一句话概述由模型生成并校验，不通过回退模板；人工处理完毕可关闭工单。同时修复 P007（追问/拒绝不再显示已解决）。设计见 `docs/转人工交接摘要.md`。
 
 **评测结果**（详见 `docs/实验记录.md`、`docs/消融矩阵.md`）：
 
@@ -71,9 +72,10 @@ uv run python -m scripts.eval_gate
   ├─ gather     工具调用：订单 / 物流 / 政策检索（BM25）
   ├─ judge      资格判定（guard.py）· 确定性规则，不经过模型
   ├─ 分支
-  │    ├─ 需要审批 → await_approval  ──┐ 状态落库，等人工
-  │    └─ 不需要   → respond           │
-  └─ resume（审批回来后）──────────────┘ → respond → 输出
+  │    ├─ 需要审批 → handoff（交接摘要）→ await_approval  ──┐ 状态落库，等人工
+  │    ├─ 转人工   → handoff（交接摘要）→ handoff_ack（已转接人工，待人工接手）
+  │    └─ 不需要   → respond                                │
+  └─ resume（审批回来后）────────────────────────────────────┘ → respond → 输出
 ```
 
 用 LangGraph 的 StateGraph 编排，但**不用内存 checkpointer 做 interrupt**：
@@ -159,6 +161,29 @@ python -m app.eval.runner
 
 起因是一次真实故障：中转拒收部分请求后，模型调用静默降级成规则，客户侧看不出任何异常。
 
+## 转人工与交接摘要（二次开发）
+
+答复里可以说“建议联系人工客服确认”，系统里也要真的有这个入口。
+
+**什么时候转人工**（确定性规则，不交给模型）：
+
+| 触发 | 工单状态 | 说明 |
+|---|---|---|
+| 投诉 / 维权威胁 | `pending_approval` | 原有审批流程，额外生成交接摘要 |
+| 金额超限 / 定制商品 / 质量问题超 30 天 | `pending_approval` | 同上，`guard.assess` 返回 `escalation` 标明原因 |
+| 客户主动要求人工（“转人工”“找你们主管”等） | `handed_off` | 不经过审批，直接等人工接手 |
+| 多轮未解决（客户已发 3 条，仍在追问 `need_info`） | `handed_off` | 同上 |
+
+**交接摘要**（`state.handoff`，只对客服/主管返回）：转人工原因、客户诉求与最近消息（脱敏）、订单、已查事实、判定理由、待办。
+一句话概述可以由模型写（独立提示词 `HANDOFF_SYSTEM_V1`），但必须通过校验——不得引用判定外的条款号、不得出现别的订单号、不得承诺；
+不通过或模型不可用时回退模板，降级原因记入 `/calls`（节点 `handoff`）。
+
+**人工处理完毕**：`POST /api/tickets/{id}/handoff/complete` 把 `handed_off` 关闭为 `resolved`（条件更新，重复点击 409）。
+同时修正 P007：追问中的工单显示“待补充”，规则拒绝显示“已驳回”，不再一律标“已解决”。
+
+演示：用张伟发 `SO20260002 鼠标想退货，帮我转人工客服` → 切到客服小周看右栏交接摘要 → 点“标记已处理”。
+设计细节与局限见 [docs/转人工交接摘要.md](./docs/转人工交接摘要.md)。
+
 ## 运营看板
 
 客服主管不需要逐条看工单，他关心四个数：**量、转人工率、处理时长、积压**。
@@ -170,9 +195,9 @@ python -m app.eval.runner
 
 | 指标 | 口径 | 为什么这么定 |
 |---|---|---|
-| 转人工率 | 需人工审批的工单 / 工单总量 | 和"自动放行率"互补为 100%，两个数不能各算各的 |
+| 转人工率 | 需人工审批或已转人工（`handed_off`）的工单 / 工单总量 | 和"自动放行率"互补为 100%，两个数不能各算各的 |
 | 平均处理时长 | 只统计已结案工单，创建到最终答复 | 把待审批的挂账算进去会让这个数随积压变差，失去可比性 |
-| 待审批积压 | 当前 `pending_approval` 条数 + 最久等待小时 | 只看条数会漏掉"一条压了 6 天"的严重情况 |
+| 待人工积压 | 当前 `pending_approval` + `handed_off` 条数 + 最久等待小时 | 只看条数会漏掉"一条压了 6 天"的严重情况 |
 | 积压 Top5 | 按创建时间正序，带转人工原因 | 主管打开第一件事是"先处理哪条"，只给总数不够用 |
 
 演示数据用 `scripts/seed_demo_tickets.py` 生成：走真实 Agent 链路跑一遍，再把时间戳
@@ -226,13 +251,14 @@ npm run build
 |---|---|---|
 | GET | `/api/bootstrap` | 租户、用户、当前模型 |
 | GET | `/api/tickets?user_id=` | 工单列表（按角色与租户过滤） |
-| GET | `/api/tickets/{id}?user_id=` | 工单详情：消息、订单、证据、审批 |
+| GET | `/api/tickets/{id}?user_id=` | 工单详情：消息、订单、证据、审批、转人工交接摘要（仅客服/主管） |
 | POST | `/api/tickets?user_id=` | 新建工单，**SSE 流式**返回答复 |
 | POST | `/api/tickets/{id}/message?user_id=` | 追加消息，**SSE 流式**返回 |
 | GET | `/api/tickets/{id}/trace?user_id=` | 执行链路：四个节点的输入输出与摘要 |
 | GET | `/api/tickets/{id}/calls?user_id=` | 调用明细：每次模型 / 工具调用的参数、耗时、token、失败与降级（客户身份 403） |
 | GET | `/api/stats/overview?user_id=&days=` | 运营看板：量、转人工率、时长、积压、趋势（客户身份 403） |
 | POST | `/api/tickets/{id}/decision?user_id=` | 审批通过 / 驳回，续跑生成 |
+| POST | `/api/tickets/{id}/handoff/complete?user_id=` | 转人工处理完毕，`handed_off` → `resolved`（仅客服/主管） |
 | GET/POST | `/api/eval/report` `/api/eval/run` | 评估报告 |
 
 SSE 事件：`{"meta":{...}}` → `{"delta":"..."}` × N → `{"done":true}`。

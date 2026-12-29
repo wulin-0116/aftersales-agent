@@ -18,6 +18,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, StateGraph
 from sqlalchemy.orm import Session
 
+from . import handoff as handoff_mod
 from . import tools, trace as call_trace
 from .guard import assess, mask_sensitive
 from .llm import AGENT_SYSTEM_V1, LLMCallError, MockModel
@@ -83,6 +84,12 @@ class AgentState(TypedDict, total=False):
     # 二次开发（P012）：模型抽取的“是否质量问题”；None 表示没有该字段，guard 回退到关键词
     quality_issue: bool | None
     prev_quality_issue: bool | None
+    # 二次开发（F008）：转人工。轮次与最近客户消息由 api 层带入，摘要随状态落库
+    customer_rounds: int
+    customer_messages: list[str]
+    escalation: str
+    handoff_triggers: list[str]
+    handoff: dict[str, Any] | None
 
 
 _ORDER_ONLY_FILLER = {"订单", "订单号", "单号", "这个", "这单", "是", "的", "订单是", "就是", "那", "嗯", "哦", "好的"}
@@ -190,7 +197,17 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             "risk": result["risk"],
             "requires_approval": result["requires_approval"],
             "citations": result["citations"],
+            "escalation": result.get("escalation", ""),
         }
+        # 二次开发（F008）：转人工原因在这里一次算定，后续分支与摘要都读它，避免同一套规则算两遍
+        out["handoff_triggers"] = handoff_mod.detect_triggers(
+            message=state["message"],
+            intent=state["intent"],
+            requires_approval=result["requires_approval"],
+            escalation=result.get("escalation", ""),
+            decision=result["decision"],
+            rounds=int(state.get("customer_rounds") or 1),
+        )
         # 二次开发：他人订单只用于判定，不进入后续节点、落库和前端（P003）
         order = state.get("order")
         if order and order.get("customer_id") != state["customer_id"]:
@@ -223,8 +240,22 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
         text = model.compose(ctx)
         return {"reply": mask_sensitive(text)}
 
+    # ---------------- 二次开发（F008）：转人工交接 ----------------
+    def handoff(state: AgentState) -> AgentState:
+        """生成交接摘要。事实全部来自状态，概述可选由模型写、校验不过就回退模板。"""
+        triggers = list(state.get("handoff_triggers") or [])
+        return {"handoff": handoff_mod.build(state, triggers, model)}
+
+    def handoff_ack(state: AgentState) -> AgentState:
+        """客户侧答复：已转接人工。措辞固定，不走模型，避免承诺处理时限。"""
+        return {"reply": mask_sensitive(handoff_mod.ack_reply(state))}
+
     def branch(state: AgentState) -> str:
-        return "await_approval" if state.get("requires_approval") else "respond"
+        return "handoff" if state.get("handoff_triggers") else "respond"
+
+    def handoff_branch(state: AgentState) -> str:
+        # 需要审批的沿用原审批队列；其余（主动要求人工 / 多轮未解决）进入人工待办
+        return "await_approval" if state.get("requires_approval") else "handoff_ack"
 
     # ---------------- 二次开发（D9）：模型驱动 Tool Calling 的 agent 循环 ----------------
     def agent(state: AgentState) -> AgentState:
@@ -337,6 +368,8 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
     graph = StateGraph(AgentState)
     graph.add_node("classify", classify)
     graph.add_node("judge", judge)
+    graph.add_node("handoff", handoff)
+    graph.add_node("handoff_ack", handoff_ack)
     graph.add_node("await_approval", await_approval)
     graph.add_node("respond", respond)
     graph.set_entry_point("classify")
@@ -355,8 +388,11 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
         graph.add_edge("classify", "gather")
         graph.add_edge("gather", "judge")
 
-    graph.add_conditional_edges("judge", branch, {"await_approval": "await_approval", "respond": "respond"})
+    graph.add_conditional_edges("judge", branch, {"handoff": "handoff", "respond": "respond"})
+    graph.add_conditional_edges("handoff", handoff_branch,
+                                {"await_approval": "await_approval", "handoff_ack": "handoff_ack"})
     graph.add_edge("await_approval", END)
+    graph.add_edge("handoff_ack", END)
     graph.add_edge("respond", END)
 
     return graph.compile()
@@ -390,9 +426,15 @@ def run_intake(
     order_hint: str = "",
     context: dict | None = None,
 ) -> AgentState:
-    """context（D10）：上一轮工单状态 {"intent","decision","order_no","quality_issue"}，用于多轮槽位继承。"""
+    """context（D10）：上一轮工单状态 {"intent","decision","order_no","quality_issue"}，用于多轮槽位继承。
+    二次开发（F008）：context 还可带 customer_rounds（本轮是第几条客户消息）与 customer_messages
+    （最近几条客户消息），用于“多轮未解决”判定和交接摘要。
+    """
     graph = build_intake_graph(session, tenant, index, model or MockModel())
     ctx = context or {}
+    messages = [m for m in (ctx.get("customer_messages") or []) if m] or [message]
+    if messages[-1] != message:
+        messages = messages + [message]
     state: AgentState = {
         "tenant_id": tenant["id"],
         "customer_id": customer_id,
@@ -402,6 +444,8 @@ def run_intake(
         "prev_decision": ctx.get("decision", ""),
         "prev_order_no": ctx.get("order_no", "") or order_hint,
         "prev_quality_issue": ctx.get("quality_issue"),
+        "customer_rounds": int(ctx.get("customer_rounds") or 1),
+        "customer_messages": messages[-3:],
     }
     return graph.invoke(state)
 

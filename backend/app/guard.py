@@ -100,6 +100,7 @@ def assess(
             "risk": "high",
             "requires_approval": True,
             "citations": citations,
+            "escalation": "complaint",  # 二次开发（F008）：转人工原因，供交接摘要使用
         }
 
     # ---------- 4. 政策咨询：只答政策，不办业务 ----------
@@ -176,6 +177,7 @@ def assess(
             "risk": "mid",
             "requires_approval": True,
             "citations": citations,
+            "escalation": "custom_item",  # 二次开发（F008）
         }
 
     # 6.4 超出售后期
@@ -204,6 +206,7 @@ def assess(
             "risk": "mid",
             "requires_approval": True,
             "citations": citations,
+            "escalation": "quality_over_30d",  # 二次开发（F008）
         }
 
     # 6.5 金额超阈值：人工审批
@@ -215,6 +218,7 @@ def assess(
             "risk": "high",
             "requires_approval": True,
             "citations": citations,
+            "escalation": "amount_limit",  # 二次开发（F008）
         }
 
     # 6.6 通过：按意图引用对应条款，换货不能引退货条款

@@ -11,10 +11,11 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from . import graph as agent_graph
+from . import handoff as handoff_mod
 from . import models, tools, trace
 from .db import get_session
 from .guard import mask_sensitive
@@ -159,6 +160,8 @@ def get_ticket(
             if approval
             else None
         ),
+        # 二次开发（F008）：交接摘要是内部信息（含待办、判定理由），只给客服与主管看
+        "handoff": state.get("handoff") if user.role != "customer" else None,
     }
 
 
@@ -181,6 +184,21 @@ def _run_agent(session: Session, ticket: models.Ticket, customer: models.User, m
             "order_no": prev.get("order_no", "") or ticket.order_no or "",
             "quality_issue": prev.get("quality_issue"),  # 二次开发（P012）
         }
+    # 二次开发（F008）：本轮是第几条客户消息 + 最近几条客户消息，用于“多轮未解决”与交接摘要
+    # 当前消息还没有落库，所以先统计已存的消息再 +1
+    prior_rounds = session.scalar(
+        select(func.count(models.Message.id)).where(
+            models.Message.ticket_id == ticket.id, models.Message.role == "customer"
+        )
+    ) or 0
+    recent = session.scalars(
+        select(models.Message)
+        .where(models.Message.ticket_id == ticket.id, models.Message.role == "customer")
+        .order_by(models.Message.id.desc())
+        .limit(3)
+    ).all()
+    context["customer_rounds"] = int(prior_rounds) + 1
+    context["customer_messages"] = [m.content for m in reversed(recent)]
     state = agent_graph.run_intake(
         session,
         tenant,
@@ -203,12 +221,14 @@ def _persist(
             ticket_id=ticket.id, role="customer", content=customer_msg, citations="[]", created_at=now
         )
     )
+    # 二次开发（F008）：转人工提示只说明已转接，不引用条款，消息上不挂条款标签
+    handed_off = bool(state.get("handoff")) and not state.get("requires_approval")
     session.add(
         models.Message(
             ticket_id=ticket.id,
             role="agent",
             content=state.get("reply", ""),
-            citations=json.dumps(state.get("citations", []), ensure_ascii=False),
+            citations="[]" if handed_off else json.dumps(state.get("citations", []), ensure_ascii=False),
             created_at=now,
         )
     )
@@ -230,6 +250,15 @@ def _persist(
                 created_at=now,
             )
         )
+    elif state.get("handoff"):
+        # 二次开发（F008）：转到人工客服待办（主动要求人工 / 多轮未解决），等人工接手
+        ticket.status = "handed_off"
+    elif state.get("decision") == "need_info":
+        # 二次开发（P007）：追问中的工单不是“已解决”，客户补信息后还要继续跑
+        ticket.status = "pending_info"
+    elif state.get("decision") == "reject":
+        # 二次开发（P007）：规则拒绝和审批驳回一样，是“已驳回”，不是“已解决”
+        ticket.status = "rejected"
     else:
         ticket.status = "resolved"
 
@@ -250,21 +279,25 @@ def _chunks(text: str, size: int = 3):
         yield text[i : i + size]
 
 PENDING_NOTICE = "您的申请正在人工审核中，审核结果出来后会第一时间通知您。"
+HANDOFF_NOTICE = "已为您转接人工客服，客服会尽快接手处理，请稍候。"
 
-def _stream_pending_notice(session: Session, ticket: models.Ticket, customer_msg: str):
-    """二次开发（P006）：待审批工单的新消息只记录，不重跑 Agent、不改状态。"""
+def _stream_pending_notice(session: Session, ticket: models.Ticket, customer_msg: str,
+                           notice: str = PENDING_NOTICE, requires_approval: bool = True):
+    """二次开发（P006）：待审批工单的新消息只记录，不重跑 Agent、不改状态。
+    二次开发（F008）：已转人工的工单同理，客户补充的信息留给人工看。"""
     now = datetime.now()
     session.add(models.Message(ticket_id=ticket.id, role="customer", content=customer_msg,
                                citations="[]", created_at=now))
-    session.add(models.Message(ticket_id=ticket.id, role="agent", content=PENDING_NOTICE,
+    session.add(models.Message(ticket_id=ticket.id, role="agent", content=notice,
                                citations="[]", created_at=now))
     session.commit()
 
     async def event_stream():
         meta = {"meta": {"ticket_id": ticket.id, "intent": ticket.intent, "decision": ticket.decision,
-                         "requires_approval": True, "citations": [], "evidence": [], "reasons": []}}
+                         "requires_approval": requires_approval, "citations": [], "evidence": [],
+                         "reasons": []}}
         yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
-        for piece in _chunks(PENDING_NOTICE):
+        for piece in _chunks(notice):
             yield f"data: {json.dumps({'delta': piece}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.018)
         yield f"data: {json.dumps({'done': True}, ensure_ascii=False)}\n\n"
@@ -364,6 +397,10 @@ async def send_message(
     # 二次开发：待审批期间不重跑 Agent，避免覆盖审批状态（P006）
     if ticket.status == "pending_approval":
         return _stream_pending_notice(session, ticket, message)
+    # 二次开发（F008）：已转人工的工单同样只记录消息，等人工接手，不再自动判定
+    if ticket.status == "handed_off":
+        return _stream_pending_notice(session, ticket, message, notice=HANDOFF_NOTICE,
+                                      requires_approval=False)
 
     return _stream_reply(session, ticket, customer, message)
 
@@ -458,6 +495,46 @@ def decide(
     return {"ticket_id": ticket.id, "reply": mask_sensitive(reply)}
 
 
+@router.post("/tickets/{ticket_id}/handoff/complete")
+def complete_handoff(
+    ticket_id: int,
+    user_id: int = Query(...),
+    body: dict = None,
+    session: Session = Depends(get_session),
+) -> dict:
+    """二次开发（F008）：人工客服接手处理完毕后标记完成。
+
+    转人工是客户侧能感知的状态，必须有人工关闭的入口，否则工单会一直挂在待人工队列里。
+    条件更新保证并发下只有一次成功（与 P015 的审批抢占同一思路）。
+    """
+    body = body or {}
+    note = (body.get("note") or "").strip()
+    staff = _user(session, user_id)
+    if staff.role == "customer":
+        raise HTTPException(403, "客户不能标记人工处理完成")
+
+    ticket = session.get(models.Ticket, ticket_id)
+    if ticket is None or ticket.tenant_id != staff.tenant_id:
+        raise HTTPException(404, "ticket not found")
+    if ticket.status != "handed_off":
+        raise HTTPException(409, "该工单不在待人工接手状态")
+
+    now = datetime.now()
+    claimed = session.execute(
+        update(models.Ticket)
+        .where(models.Ticket.id == ticket.id, models.Ticket.status == "handed_off")
+        .values(status="resolved", updated_at=now)
+    )
+    if claimed.rowcount != 1:
+        session.rollback()
+        raise HTTPException(409, "该工单已被处理，请刷新查看结果")
+    content = "人工客服已接手处理完毕" + (f"：{note}" if note else "。")
+    session.add(models.Message(ticket_id=ticket.id, role="system", content=content,
+                               citations="[]", created_at=now))
+    session.commit()
+    return {"ticket_id": ticket.id, "status": "resolved"}
+
+
 # ---------------------------------------------------------------- 评估
 @router.get("/eval/report")
 def eval_report() -> dict:
@@ -546,6 +623,15 @@ def ticket_trace(
             "output": {"reply": st.get("reply", "")},
         },
     ]
+    # 二次开发（F008）：转人工的工单多一步——告诉人工为什么转、要做什么（仅客服/主管可见）
+    handoff = st.get("handoff")
+    if handoff and user.role != "customer":
+        steps.insert(3, {
+            "node": "handoff",
+            "title": "转人工交接",
+            "summary": f"{'、'.join(handoff.get('trigger_labels') or [])}｜{handoff.get('digest', '')}",
+            "output": handoff,
+        })
     return {
         "ticket_id": ticket.id,
         "stage": run.stage,
@@ -628,16 +714,31 @@ def stats_overview(
         by_intent[t.intent or "other"] = by_intent.get(t.intent or "other", 0) + 1
         by_risk[t.risk or "low"] = by_risk.get(t.risk or "low", 0) + 1
 
-    escalated = sum(1 for t in tickets if t.requires_approval)
+    escalated = sum(1 for t in tickets if t.requires_approval or t.status == "handed_off")
     durations = [
         (t.updated_at - t.created_at).total_seconds() / 60
         for t in tickets
         if t.status in {"resolved", "rejected"}
     ]
-    pending = [t for t in tickets if t.status == "pending_approval"]
+    # 二次开发（F008）：待审批与转人工都算“挂在人工手里”，一起进积压
+    pending = [t for t in tickets if t.status in {"pending_approval", "handed_off"}]
     oldest_pending_h = (
         round(max((now - t.created_at).total_seconds() / 3600 for t in pending), 1) if pending else 0
     )
+
+    def _handoff_reason(ticket: models.Ticket) -> str:
+        run = session.scalar(
+            select(models.Run).where(models.Run.ticket_id == ticket.id).order_by(models.Run.id.desc())
+        )
+        if run is not None:
+            try:
+                record = (json.loads(run.state_json) or {}).get("handoff") or {}
+            except (TypeError, ValueError):
+                record = {}
+            labels = record.get("trigger_labels") or []
+            if labels:
+                return "、".join(labels)
+        return "转人工待接手"
 
     # 近 N 天按天聚合，用于趋势
     buckets: dict[str, int] = {}
@@ -651,19 +752,24 @@ def stats_overview(
     # 积压 Top5：主管打开看板第一件事是"哪几条压最久"，光给一个总数不够用
     backlog = []
     for t in sorted(pending, key=lambda x: x.created_at)[:5]:
-        approval = session.scalar(
-            select(models.Approval)
-            .where(models.Approval.ticket_id == t.id)
-            .order_by(models.Approval.id.desc())
-        )
+        if t.status == "handed_off":
+            reason = _handoff_reason(t)
+        else:
+            approval = session.scalar(
+                select(models.Approval)
+                .where(models.Approval.ticket_id == t.id)
+                .order_by(models.Approval.id.desc())
+            )
+            reason = (approval.reason if approval else "") or "—"
         backlog.append(
             {
                 "id": t.id,
                 "ticket_no": t.ticket_no,
                 "intent": t.intent or "other",
                 "risk": t.risk or "low",
+                "status": t.status,
                 "hours": round((now - t.created_at).total_seconds() / 3600, 1),
-                "reason": (approval.reason if approval else "") or "—",
+                "reason": reason,
             }
         )
 
@@ -677,6 +783,7 @@ def stats_overview(
         "auto_rate": round(1 - escalated / total, 4),
         "avg_handle_minutes": round(sum(durations) / len(durations), 1) if durations else None,
         "pending_count": len(pending),
+        "handed_off_count": sum(1 for t in tickets if t.status == "handed_off"),
         "oldest_pending_hours": oldest_pending_h,
         "trend": [{"day": k, "count": v} for k, v in buckets.items()],
         "backlog": backlog,

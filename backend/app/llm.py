@@ -325,6 +325,17 @@ COMPOSE_SYSTEM_V4 = COMPOSE_SYSTEM_V2 + """
 
 COMPOSE_SYSTEMS = {"v4": COMPOSE_SYSTEM_V3, "v5": COMPOSE_SYSTEM_V4}  # 其余版本用 V2
 
+# 二次开发（F008）：转人工交接摘要里给人工客服看的一句话概述。
+# 与 COMPOSE_SYSTEM 分开：面向对象不同（人工客服 vs 客户），也不进提示词版本的冻结范围。
+HANDOFF_SYSTEM_V1 = """你是电商售后的交接助手。客服机器人无法自动处理，需要把工单交给人工客服。
+请根据给定事实，写一段人工客服打开工单时先看到的交接概述。
+
+要求：
+1. 只使用给定事实，不推测、不补充；不得编造订单号、金额、条款编号或客户没说过的话。
+2. 1–2 句话，不超过 80 字，中文，直接输出正文；不要标题、不要换行。
+3. 不写给客户的承诺，不写“建议联系人工客服”，不用“应该”“可能”等推测性表述。
+4. 不必复述全部待办，重点说清客户要什么、卡在哪里。"""
+
 _INTERNAL_WORDS = ["判定", "规则系统", "条款未", "所提供条款", "提供的条款"]
 _PROMISE_WORDS = ["一定可以", "一定能", "保证"]
 _REVIEW_WORDS = ["人工审核", "提交审核", "转人工"]
@@ -348,6 +359,30 @@ def check_reply(text: str, *, decision: str, intent: str, allowed_codes: list[st
         return "拒绝却说已通过"
     if decision == "approve" and intent in _BUSINESS_INTENTS and any(w in text for w in _REJECT_WORDS):
         return "通过却说不能办"
+    return ""
+
+
+def check_handoff_digest(text: str, *, allowed_codes: list[str], order_no: str = "") -> str:
+    """二次开发（F008）：交接概述的校验。返回问题描述，空串表示通过。
+
+    概述是给人工客服看的第一段话，写错会直接误导处理，所以和客户回复一样走确定性校验：
+    不得引用判定里没有的条款、不得出现别的订单号、不得承诺、长度受控。
+    """
+    text = (text or "").strip()
+    if not text:
+        return "空概述"
+    if len(text) > 140:
+        return "概述过长"
+    bad = [c for c in re.findall(r"R-\d{2}", text) if c not in allowed_codes]
+    if bad:
+        return f"引用越界 {bad}"
+    for found in re.findall(r"SO\d{6,}", text):
+        if found != (order_no or ""):
+            return f"订单号与事实不符 {found}"
+    if any(w in text for w in _PROMISE_WORDS):
+        return "承诺性措辞"
+    if "联系人工客服" in text:
+        return "与转人工矛盾"
     return ""
 
 
@@ -538,6 +573,21 @@ class OpenAICompatModel:
                 "function": {"name": fn.get("name", ""), "arguments": fn.get("arguments") or "{}"},
             })
         return {"role": "assistant", "content": msg.get("content") or "", "tool_calls": tool_calls}
+
+    def summarize_handoff(self, facts: str) -> str:
+        """二次开发（F008）：把结构化事实写成给人工客服看的交接概述。
+
+        失败时返回空串，由 handoff.compose_digest 回退模板——转人工本身不能因为摘要失败而失败。
+        """
+        messages = [
+            {"role": "system", "content": HANDOFF_SYSTEM_V1},
+            {"role": "user", "content": facts},
+        ]
+        try:
+            return self._chat(messages, temperature=0.2, node="handoff").strip()
+        except LLMCallError as e:
+            log.warning("node=handoff 降级为模板概述：%s", e)
+            return ""
 
     def classify(self, message: str, order_hint: str = "", context: str = "") -> dict:
         if PROMPT_VERSION == "v1":

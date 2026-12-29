@@ -802,3 +802,169 @@ def test_rejected_policy_reply_falls_back_with_next_step(monkeypatch):
     assert "条款未" not in reply and reply.endswith("建议联系人工客服确认。")
     assert llm.check_reply(reply, decision="approve", intent="policy_qa", allowed_codes=["R-01"]) == ""
     assert "暴露内部表述" in calls[-1]["degraded"] and "条款未说明赠品" in calls[-1]["degraded"]
+
+
+# ---------------- 二次开发（F008）：转人工与交接摘要 ----------------
+def test_guard_marks_escalation_reason():
+    """需要审批的四种情况各自带上转人工原因，交接摘要据此给出待办。"""
+    from datetime import datetime, timedelta
+
+    r = _assess("我要投诉你们", "complaint", None)
+    assert r["requires_approval"] and r["escalation"] == "complaint"
+
+    fresh = (datetime.now() - timedelta(days=2)).isoformat()
+    r = _assess("退货", "return_refund", _order(amount=1899.0, delivered_at=fresh))
+    assert r["decision"] == "pending_approval" and r["escalation"] == "amount_limit"
+
+    r = _assess("退货", "return_refund", _order(category="custom", delivered_at=fresh))
+    assert r["decision"] == "pending_approval" and r["escalation"] == "custom_item"
+
+    old = (datetime.now() - timedelta(days=40)).isoformat()
+    r = _assess("屏幕坏了要退", "repair", _order(delivered_at=old))
+    assert r["decision"] == "pending_approval" and r["escalation"] == "quality_over_30d"
+
+
+def test_manual_service_faq_is_not_a_handoff_request():
+    """问人工客服的联系方式/上班时间，不是要求转接。"""
+    from app.handoff import detect_triggers, requests_human
+
+    assert requests_human("帮我转人工客服")
+    assert requests_human("叫你们主管来处理")
+    assert not requests_human("人工客服电话是多少")
+    assert not requests_human("你们人工客服怎么联系")
+    triggers = detect_triggers(message="人工客服几点下班", intent="policy_qa", requires_approval=False)
+    assert triggers == []
+
+
+def test_human_request_hands_off_with_summary():
+    """客户主动要求人工：不进审批队列，直接转人工；摘要给员工看，客户看不到。"""
+    tid = _new_ticket(1, "SO20260002 鼠标想退货，帮我转人工客服")
+    t = _ticket(1, tid)
+    assert t["status"] == "handed_off"
+    assert t["decision"] == "approve"  # 本来会自动通过，客户要求人工后仍然交给人
+
+    staff = client.get(f"/api/tickets/{tid}?user_id=4").json()
+    h = staff["handoff"]
+    assert h and h["trigger"] == "human_request" and h["trigger_labels"] == ["客户要求转人工"]
+    assert h["request"]["intent_label"] == "退货退款"
+    assert h["order"]["order_no"] == "SO20260002" and h["order"]["amount"] == 299.0
+    assert any("SO20260002" in f for f in h["facts"])
+    assert h["judgment"]["decision"] == "approve" and h["judgment"]["citations"]
+    assert h["next_actions"]
+    assert h["digest"] and h["digest_source"] == "template"  # 规则模型：模板概述
+    assert "转接人工客服" in staff["messages"][-1]["content"]
+
+    # 摘要里有内部判定与待办，客户不能看到
+    assert client.get(f"/api/tickets/{tid}?user_id=1").json()["handoff"] is None
+
+    staff_nodes = [s["node"] for s in client.get(f"/api/tickets/{tid}/trace?user_id=4").json()["steps"]]
+    cust_nodes = [s["node"] for s in client.get(f"/api/tickets/{tid}/trace?user_id=1").json()["steps"]]
+    assert "handoff" in staff_nodes and "handoff" not in cust_nodes
+
+
+def test_complaint_ticket_has_handoff_and_keeps_approval():
+    """投诉仍走原有审批队列，但多一份交接摘要；审批入口不受影响。"""
+    tid = _new_ticket(1, "我的电话 13812345678，客服一直不回，我要去黑猫投诉你们")
+    t = _ticket(1, tid)
+    assert t["status"] == "pending_approval" and t["requires_approval"] is True
+
+    staff = client.get(f"/api/tickets/{tid}?user_id=4").json()
+    h = staff["handoff"]
+    assert h["trigger"] == "complaint" and h["request"]["intent"] == "complaint"
+    assert h["order"] is None
+    assert h["judgment"]["decision"] == "pending_approval"
+    assert any("回访" in a for a in h["next_actions"])
+    # 摘要里的客户消息要脱敏
+    assert "13812345678" not in str(h) and "138****5678" in str(h)
+
+    resp = client.post(f"/api/tickets/{tid}/decision?user_id=4",
+                       json={"decision": "approve", "note": "已回访"})
+    assert resp.status_code == 200
+    assert _ticket(1, tid)["status"] == "resolved"
+
+
+def test_three_unresolved_rounds_hand_off():
+    """客户已发 3 条仍在追问：转人工，后续消息只记录，不再自动判定。"""
+    tid = _new_ticket(1, "我想退货")
+    assert _ticket(1, tid)["status"] == "pending_info"
+    _send(1, tid, "还没找到订单号")
+    assert _ticket(1, tid)["status"] == "pending_info"
+    _send(1, tid, "怎么办")
+
+    t = _ticket(1, tid)
+    assert t["status"] == "handed_off" and t["decision"] == "need_info"
+    h = client.get(f"/api/tickets/{tid}?user_id=4").json()["handoff"]
+    assert "unresolved_rounds" in h["triggers"] and h["rounds"] >= 3
+    assert len(h["request"]["messages"]) >= 2
+
+    _send(1, tid, "在吗")
+    assert _ticket(1, tid)["status"] == "handed_off"
+    last = client.get(f"/api/tickets/{tid}?user_id=1").json()["messages"][-1]
+    assert "转接人工客服" in last["content"]
+
+
+def test_status_reflects_need_info_and_rule_reject():
+    """P007：追问中的工单不是已解决；规则拒绝与审批驳回一样记已驳回。"""
+    tid = _new_ticket(1, "iPhone我不想要了，想退货")
+    assert _ticket(1, tid)["status"] == "pending_info"
+    _send(1, tid, "SO20260001")
+    t = _ticket(1, tid)
+    assert t["decision"] == "reject" and t["status"] == "rejected"
+
+
+def test_handoff_digest_from_model_is_used_when_valid(monkeypatch):
+    """真实模型写概述：事实对得上就采用，并记录来源。"""
+    _scripted_llm(monkeypatch, [
+        {"content": '{"intent": "return_refund", "confidence": 0.9}'},
+        {"content": "done"},
+        {"content": "客户购买鼠标后要求退货并转人工，订单 SO20260002 符合无理由退货条件，请人工确认接手。"},
+    ])
+    tid = _new_ticket(1, "SO20260002 鼠标想退货，转人工客服")
+    h = client.get(f"/api/tickets/{tid}?user_id=4").json()["handoff"]
+    assert h["digest_source"] == "model"
+    assert "SO20260002" in h["digest"]
+
+
+def test_handoff_digest_bad_output_falls_back_and_is_visible(monkeypatch):
+    """模型概述编造订单号/条款或承诺时回退模板，并在调用明细里留下降级原因。"""
+    _scripted_llm(monkeypatch, [
+        {"content": '{"intent": "return_refund", "confidence": 0.9}'},
+        {"content": "done"},
+        {"content": "客户要退款，订单 SO20260099 一定可以退，依据 R-99。"},
+    ])
+    tid = _new_ticket(1, "SO20260002 鼠标想退货，转人工客服")
+    h = client.get(f"/api/tickets/{tid}?user_id=4").json()["handoff"]
+    assert h["digest_source"] == "template"
+    assert "SO20260099" not in h["digest"] and "R-99" not in h["digest"]
+
+    handoff_calls = [c for c in _calls(tid)["items"] if c["node"] == "handoff"]
+    assert len(handoff_calls) == 1 and handoff_calls[0]["kind"] == "model"
+    assert "交接概述未采用" in handoff_calls[0]["degraded"]
+
+
+def test_handoff_complete_requires_staff_and_cannot_repeat():
+    """人工处理完毕由客服/主管关闭；客户无权、跨租户 404、重复点击 409。"""
+    tid = _new_ticket(1, "SO20260002 鼠标想退货，转人工客服")
+    assert _ticket(1, tid)["status"] == "handed_off"
+    assert client.post(f"/api/tickets/{tid}/handoff/complete?user_id=1").status_code == 403
+    assert client.post(f"/api/tickets/{tid}/handoff/complete?user_id=7").status_code == 404
+
+    r = client.post(f"/api/tickets/{tid}/handoff/complete?user_id=4", json={"note": "已回电客户"})
+    assert r.status_code == 200 and r.json()["status"] == "resolved"
+    assert _ticket(1, tid)["status"] == "resolved"
+    last = client.get(f"/api/tickets/{tid}?user_id=1").json()["messages"][-1]
+    assert last["role"] == "system" and "已接手处理完毕" in last["content"]
+
+    again = client.post(f"/api/tickets/{tid}/handoff/complete?user_id=4")
+    assert again.status_code == 409
+
+
+def test_stats_counts_handoff_as_escalated():
+    """看板口径：转人工的工单既算在转人工率里，也进待人工积压。"""
+    _new_ticket(1, "SO20260002 鼠标想退货，转人工客服")
+    data = client.get("/api/stats/overview?user_id=4&days=7").json()
+    assert data["by_status"].get("handed_off", 0) >= 1
+    assert data["handed_off_count"] >= 1
+    assert data["pending_count"] >= data["handed_off_count"]
+    assert data["escalated"] >= data["handed_off_count"]
+    assert abs(data["escalation_rate"] + data["auto_rate"] - 1) < 1e-6

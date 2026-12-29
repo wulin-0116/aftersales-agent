@@ -62,6 +62,39 @@ export interface Evidence {
   matched: string[]
 }
 
+/** 二次开发（F008）：转人工交接摘要。只对客服/主管返回。 */
+export interface HandoffOrder {
+  order_no: string
+  sku_name: string
+  amount: number
+  status: string
+  status_label: string
+  delivered_days: number | null
+  activated: boolean
+  cross_border: boolean
+}
+
+export interface Handoff {
+  trigger: string
+  triggers: string[]
+  trigger_labels: string[]
+  rounds: number
+  request: { intent: string; intent_label: string; messages: string[] }
+  order: HandoffOrder | null
+  facts: string[]
+  judgment: {
+    decision: string
+    decision_label: string
+    reasons: string[]
+    citations: string[]
+    risk: string
+  }
+  next_actions: string[]
+  digest: string
+  digest_source: 'model' | 'template'
+  created_at: string
+}
+
 export interface TicketDetail {
   ticket: Ticket
   messages: Message[]
@@ -71,6 +104,7 @@ export interface TicketDetail {
   reasons: string[]
   citations: string[]
   approval: { id: number; reason: string; decision: string; note: string } | null
+  handoff: Handoff | null
 }
 
 export interface StatsOverview {
@@ -84,6 +118,7 @@ export interface StatsOverview {
   auto_rate: number
   avg_handle_minutes: number | null
   pending_count: number
+  handed_off_count: number
   oldest_pending_hours: number
   trend: { day: string; count: number }[]
   backlog: {
@@ -91,6 +126,7 @@ export interface StatsOverview {
     ticket_no: string
     intent: string
     risk: string
+    status: string
     hours: number
     reason: string
   }[]
@@ -147,6 +183,12 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ decision, note }),
+    }),
+  completeHandoff: (id: number, userId: number, note = '') =>
+    req<{ ticket_id: number; status: string }>(`/tickets/${id}/handoff/complete?user_id=${userId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
     }),
   evalReport: () => req<EvalReport>('/eval/report'),
   runEval: () => req<EvalReport>('/eval/run', { method: 'POST' }),
