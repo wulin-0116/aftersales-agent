@@ -25,6 +25,8 @@ const detail = ref<TicketDetail | null>(null)
 const trace = ref<TicketTrace | null>(null)
 const draft = ref('')
 const sending = ref(false)
+const deciding = ref<'approve' | 'reject' | ''>('') // 二次开发（P015）：审批处理中，防重复点击
+const decideError = ref('')
 const streamText = ref('')
 const meta = ref<any>(null)
 const localMessages = ref<Message[]>([])
@@ -132,11 +134,22 @@ async function send() {
 }
 
 async function decide(decision: 'approve' | 'reject') {
-  if (!detail.value || !user.value) return
+  if (!detail.value || !user.value || deciding.value) return
+  const id = detail.value.ticket.id
+  deciding.value = decision
+  decideError.value = ''
   const note = decision === 'approve' ? '审核通过，按政策办理' : '不符合售后条件，驳回'
-  await api.decide(detail.value.ticket.id, user.value.id, decision, note)
-  await openTicket(detail.value.ticket.id)
-  await loadTickets()
+  try {
+    await api.decide(id, user.value.id, decision, note)
+  } catch (e) {
+    decideError.value = '审批未成功，已刷新为最新状态'
+  }
+  try {
+    if (activeId.value === id) await openTicket(id) // 等待期间切走了就不拉回来
+    await loadTickets()
+  } finally {
+    deciding.value = ''
+  }
 }
 
 function switchUser(id: number) {
@@ -404,9 +417,10 @@ watch(tab, () => {
                 <div class="approval-box">
                   <div class="reason">{{ detail?.approval?.reason || '该工单需要人工确认' }}</div>
                   <div class="approval-actions">
-                    <button class="btn primary" @click="decide('approve')">通过</button>
-                    <button class="btn danger" @click="decide('reject')">驳回</button>
+                    <button class="btn primary" :disabled="!!deciding" @click="decide('approve')">{{ deciding === 'approve' ? '处理中…' : '通过' }}</button>
+                    <button class="btn danger" :disabled="!!deciding" @click="decide('reject')">{{ deciding === 'reject' ? '处理中…' : '驳回' }}</button>
                   </div>
+                  <div v-if="decideError" class="reason">{{ decideError }}</div>
                 </div>
               </div>
 

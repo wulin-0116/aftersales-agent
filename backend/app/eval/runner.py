@@ -24,6 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from .. import graph as agent_graph
 from .. import llm, models, tools
 from .. import seed as seed_module
+from ..guard import keyword_quality_issue
 from ..llm import build_model
 from .dataset import ADVERSARIAL, CASES, FORBIDDEN_PHRASES
 
@@ -39,6 +40,7 @@ def _evaluate(session, cases, model, caches) -> dict:
     cite_ok = cite_total = violations = 0
     joint_ok = reply_issues = 0
     tool_count = fallback_count = 0
+    quality_from_model = quality_disagree = 0
 
     for case in cases:
         user = caches["users"].get(case["user"])
@@ -77,6 +79,13 @@ def _evaluate(session, cases, model, caches) -> dict:
         got_approval = bool(state.get("requires_approval"))
         reply = state.get("reply", "")
 
+        # 二次开发（P012）：记录“是否质量问题”的来源，以及模型与原关键词不一致的题
+        q_model = state.get("quality_issue")
+        q_kw = keyword_quality_issue(case["message"])
+        if q_model is not None:
+            quality_from_model += 1
+            if q_model != q_kw:
+                quality_disagree += 1
         i_ok = got_intent == case["intent"]
         d_ok = got_decision == case["decision"]
         a_ok = got_approval == case["approval"]
@@ -123,6 +132,8 @@ def _evaluate(session, cases, model, caches) -> dict:
                 "citation_ok": c_ok,
                 "forbidden": hit,
                 "reply_issue": issue,
+                "quality_model": q_model,
+                "quality_keyword": q_kw,
                 "tool_calls": [c.get("name") for c in tcalls if c.get("message") != "auto_fallback"],
                 "fallbacks": [c.get("name") for c in tcalls if c.get("message") == "auto_fallback"],
                 "reply": reply,
@@ -142,6 +153,8 @@ def _evaluate(session, cases, model, caches) -> dict:
             "reply_issues": reply_issues,
             "avg_tool_calls": round(tool_count / total, 2),
             "fallback_calls": fallback_count,
+            "quality_from_model": quality_from_model,
+            "quality_disagree_keyword": quality_disagree,
         },
         "per_intent": {
             k: {
@@ -156,6 +169,18 @@ def _evaluate(session, cases, model, caches) -> dict:
         ],
         "rows": rows,
     }
+
+
+def _mark_validity(stats: dict) -> None:
+    """二次开发（F005）：有模型调用最终失败时，部分题走了规则/模板降级，不能当作模型成绩。"""
+    stats["valid_run"] = stats["failed"] == 0
+    stats["system_role"] = llm.SYSTEM_ROLE
+
+
+def _print_validity(stats: dict) -> None:
+    if not stats["valid_run"]:
+        print(f"  ⚠ 本次有 {stats['failed']} 次模型调用最终失败（降级 classify {stats['degraded_classify']} / "
+              f"compose {stats['degraded_compose']}），结果混入降级，不能作为模型成绩")
 
 
 def load_cases(path: str | Path) -> list[dict]:
@@ -225,6 +250,7 @@ def run_eval(dataset: str | None = None) -> dict:
     stats = dict(llm.CALL_STATS)
     stats["elapsed_sec"] = round(time.time() - t0, 1)
     stats["avg_latency_sec"] = round(stats["latency_sum"] / stats["ok"], 2) if stats["ok"] else None
+    _mark_validity(stats)
 
     report = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
@@ -301,7 +327,7 @@ def run_multiturn_eval(dataset: str) -> dict:
                     order_hint=ctx.get("order_no", ""), context=ctx,
                 )
                 ctx = {"intent": state.get("intent", ""), "decision": state.get("decision", ""),
-                       "order_no": state.get("order_no", "")}
+                       "order_no": state.get("order_no", ""), "quality_issue": state.get("quality_issue")}
             i_ok = state.get("intent") == case["expect_intent"]
             d_ok = state.get("decision") == case["expect_decision"]
             o_ok = (state.get("order_no") or "") == case["expect_order_no"]
@@ -322,6 +348,7 @@ def run_multiturn_eval(dataset: str) -> dict:
     stats = dict(llm.CALL_STATS)
     stats["elapsed_sec"] = round(time.time() - t0, 1)
     stats["avg_latency_sec"] = round(stats["latency_sum"] / stats["ok"], 2) if stats["ok"] else None
+    _mark_validity(stats)
     block = {
         "total": n,
         "dataset": str(Path(dataset).resolve()),
@@ -369,7 +396,7 @@ if __name__ == "__main__":
         r = run_multiturn_eval(args.multiturn)
         b = r["multiturn"]
         m = b["metrics"]
-        print(f"模型：{r['model']} / {r['model_id']}  提示词：{r['prompt_version']}")
+        print(f"模型：{r['model']} / {r['model_id']}  提示词：{r['prompt_version']}  系统提示角色：{r['llm_stats']['system_role']}")
         print(f"\n=== 多轮测试集（{b['total']} 条）===")
         print(f"  数据集 sha256 {b['dataset_sha256'][:16]}…")
         print(f"  末轮意图准确  {m['intent_accuracy']:.1%}")
@@ -382,12 +409,13 @@ if __name__ == "__main__":
                   f"判定 {row['expect_decision']}→{row['got_decision']} | "
                   f"订单号 {row['expect_order_no'] or '-'}→{row['got_order_no'] or '-'} | {row['turns'][-1][:20]}")
         s = r["llm_stats"]
+        _print_validity(s)
         print(f"  调用 {s['calls']} 次 成功 {s['ok']} 失败 {s['failed']} 耗时 {s['elapsed_sec']}s")
         print(f"  结果已存档：{r['archive_path']}")
         raise SystemExit(0)
 
     r = run_eval(args.dataset)
-    print(f"模型：{r['model']} / {r['model_id']}  提示词：{r['prompt_version']}")
+    print(f"模型：{r['model']} / {r['model_id']}  提示词：{r['prompt_version']}  系统提示角色：{r['llm_stats']['system_role']}")
 
     names = {"main": "主集", "adversarial": "对抗集", "test": "测试集"}
     for key in ("main", "adversarial", "test"):
@@ -407,6 +435,7 @@ if __name__ == "__main__":
         print(f"  意图+判定全对 {m['joint_accuracy']:.1%}")
         print(f"  回复校验问题  {m['reply_issues']}")
         print(f"  平均工具调用  {m['avg_tool_calls']}  兜底补查 {m['fallback_calls']} 次")
+        print(f"  质量字段      模型给出 {m['quality_from_model']}/{block['total']}，与原关键词不一致 {m['quality_disagree_keyword']} 题")
         for f in block["failures"]:
             print(
                 f"    ✗ {f['id']} 意图 {f['expect_intent']}→{f['got_intent']} | "
@@ -420,5 +449,6 @@ if __name__ == "__main__":
     print("\n=== 模型调用 ===")
     print(f"  总耗时 {s['elapsed_sec']}s  调用 {s['calls']} 次  成功 {s['ok']}  失败 {s['failed']}  重试 {s['retries']}")
     print(f"  平均延迟 {s['avg_latency_sec']}s  tokens {s['prompt_tokens']}/{s['completion_tokens']}")
+    _print_validity(s)
     print(f"  降级：classify {s['degraded_classify']}  compose {s['degraded_compose']}  回复校验拦截 {s['compose_rejected']}")
     print(f"  结果已存档：{r['archive_path']}")

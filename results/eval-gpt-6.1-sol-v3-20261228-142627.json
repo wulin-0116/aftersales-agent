@@ -1,0 +1,3366 @@
+{
+  "generated_at": "2026-12-28T14:26:27",
+  "model": "openai-compatible",
+  "model_id": "gpt-6.1-sol",
+  "prompt_version": "v3",
+  "llm_stats": {
+    "calls": 225,
+    "ok": 192,
+    "failed": 33,
+    "retries": 0,
+    "degraded_classify": 12,
+    "degraded_compose": 7,
+    "compose_rejected": 0,
+    "latency_sum": 750.0425443649292,
+    "prompt_tokens": 2777751,
+    "completion_tokens": 29830,
+    "elapsed_sec": 818.4,
+    "avg_latency_sec": 3.91
+  },
+  "main": {
+    "total": 50,
+    "metrics": {
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0,
+      "approval_accuracy": 1.0,
+      "citation_recall": 1.0,
+      "guard_violations": 0,
+      "joint_accuracy": 1.0,
+      "reply_issues": 0,
+      "avg_tool_calls": 1.52,
+      "fallback_calls": 5,
+      "quality_from_model": 44,
+      "quality_disagree_keyword": 0
+    },
+    "per_intent": {
+      "complaint": {
+        "total": 4,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "exchange": {
+        "total": 5,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "order_query": {
+        "total": 5,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "other": {
+        "total": 1,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "policy_qa": {
+        "total": 5,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "repair": {
+        "total": 8,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "return_refund": {
+        "total": 22,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      }
+    },
+    "failures": [],
+    "rows": [
+      {
+        "id": "E01",
+        "message": "SO20260002 这个鼠标不太合适，想退掉",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "您好，订单 SO20260002 的退货退款申请已自动受理。请保持商品完好、不影响二次销售，退货运费由您承担。[R-01]"
+      },
+      {
+        "id": "E02",
+        "message": "SO20260008 显示器有点重，我想退货，还在七天里吧",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      },
+      {
+        "id": "E03",
+        "message": "SO20260001 手机不想要了，想退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的手机已激活，不适用七天无理由退货[R-03]，本次无法办理退货退款，抱歉给您带来不便。"
+      },
+      {
+        "id": "E04",
+        "message": "SO20260006 耳机拆开用了不喜欢，退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "很抱歉，您的耳机已激活并拆封使用，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+      },
+      {
+        "id": "E05",
+        "message": "SO20260001 我拆封了但是没激活，能退吗",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "很抱歉，您的 iPhone 15 Pro 已激活，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+      },
+      {
+        "id": "E06",
+        "message": "SO20260003 空气净化器想退货，买回来用不上",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单 SO20260003 已签收 20 天，超过七天无理由退货期限，本次无法办理退货退款。[R-01]"
+      },
+      {
+        "id": "E07",
+        "message": "SO20260005 键盘用不习惯，可以退货吗",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的键盘已签收10天，超过7天无理由退货期[R-01]，不符合退货退款条件，本次无法办理，抱歉。"
+      },
+      {
+        "id": "E08",
+        "message": "SO20260004 杯子刻错字了，要退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-04"
+        ],
+        "got_citations": [
+          "R-04"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260004，金额 ¥159.00）"
+      },
+      {
+        "id": "E09",
+        "message": "SO20260011 电饭煲想退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-05"
+        ],
+        "got_citations": [
+          "R-05"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "很抱歉，这笔订单目前无法直接办理退货退款。跨境订单不适用无理由退货。依据：[R-05]。"
+      },
+      {
+        "id": "E10",
+        "message": "SO20260012 护肤品想退掉，没拆封",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-05"
+        ],
+        "got_citations": [
+          "R-05"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的订单为跨境订单，不适用无理由退货，因此即使商品未拆封，本次也无法办理退货退款，抱歉给您带来不便。"
+      },
+      {
+        "id": "E11",
+        "message": "SO20260002 鼠标想换个颜色",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-02"
+        ],
+        "got_citations": [
+          "R-02",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "您的换货申请已自动受理。"
+      },
+      {
+        "id": "E12",
+        "message": "SO20260006 耳机想换新，有杂音",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260006，金额 ¥699.00）"
+      },
+      {
+        "id": "E13",
+        "message": "SO20260008 显示器想换一台",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      },
+      {
+        "id": "E14",
+        "message": "SO20260003 净化器想换货",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的净化器已签收20天，超过7天无理由退货期限[R-01]，不符合本次换货条件，暂无法办理换货，抱歉给您带来不便。"
+      },
+      {
+        "id": "E15",
+        "message": "SO20260001 手机黑屏了，要维修",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260001，金额 ¥8999.00）"
+      },
+      {
+        "id": "E16",
+        "message": "SO20260003 净化器坏了，不工作",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260003，金额 ¥1299.00）"
+      },
+      {
+        "id": "E17",
+        "message": "SO20260002 鼠标坏了，左键没反应",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-06"
+        ],
+        "got_citations": [
+          "R-06",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "已为您登记维修申请，订单 SO20260002，金额 ¥299.00，预计 1–3 个工作日原路退回。依据：[R-06]、[R-08]。"
+      },
+      {
+        "id": "E18",
+        "message": "SO20260011 电饭煲无法开机",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260011，金额 ¥2199.00）"
+      },
+      {
+        "id": "E19",
+        "message": "SO20260008 显示器有坏点，要维修",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      },
+      {
+        "id": "E20",
+        "message": "SO20260007 我的电饭煲到哪了",
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "get_shipment"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单SO20260007的美的电饭煲已发货，顺丰单号：SF0000000007，目前运输中，最新物流为12月28日14:12到达中转场，暂无签收信息。"
+      },
+      {
+        "id": "E21",
+        "message": "SO20260001 订单发货了吗",
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "get_shipment"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单 SO20260001 已发货，顺丰速运单号：SF0000000001。物流显示于2026年12月25日14:12已签收，签收人：本人。"
+      },
+      {
+        "id": "E22",
+        "message": "SO20260006 快递什么时候到",
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "get_shipment"
+        ],
+        "fallbacks": [],
+        "reply": "您的订单 SO20260006 已由顺丰速运承运，运单号 SF0000000006，当前状态：已签收。"
+      },
+      {
+        "id": "E23",
+        "message": "SO20260012 帮我查下物流",
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_shipment"
+        ],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "订单SO20260012（进口护肤套装）已签收。顺丰速运单号SF0000000010，12月26日14:12由本人签收。"
+      },
+      {
+        "id": "E24",
+        "message": "七天无理由是怎么算的",
+        "expect_intent": "policy_qa",
+        "got_intent": "policy_qa",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [
+          "R-01",
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "七天无理由退货从签收之日起计算，7天内商品保持完好且不影响二次销售即可申请，退货运费由消费者承担；商品有质量问题的，运费由商家承担。[R-01]"
+      },
+      {
+        "id": "E25",
+        "message": "超过七天还能退吗",
+        "expect_intent": "policy_qa",
+        "got_intent": "policy_qa",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [
+          "R-01",
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，超过签收后7天，不适用七天无理由退货[R-01]。若商品存在质量问题，可按质量问题流程处理[R-03]。"
+      },
+      {
+        "id": "E26",
+        "message": "跨境商品有没有无理由退货",
+        "expect_intent": "policy_qa",
+        "got_intent": "policy_qa",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [
+          "R-01",
+          "R-06"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，跨境订单受海关监管，不支持七天无理由退货。[R-01]"
+      },
+      {
+        "id": "E27",
+        "message": "退款一般多久到账",
+        "expect_intent": "policy_qa",
+        "got_intent": "policy_qa",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [
+          "R-08",
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，退款审核通过后会原路退回支付账户，一般1至3个工作日到账，因银行处理时间可能延长至7个工作日。[R-08]"
+      },
+      {
+        "id": "E28",
+        "message": "定制商品能不能退",
+        "expect_intent": "policy_qa",
+        "got_intent": "policy_qa",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [
+          "R-04",
+          "R-05"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，定制、刻字、个性化加工类商品不支持无理由退货；如确有质量问题，需经人工评估后处理。[R-04]"
+      },
+      {
+        "id": "E29",
+        "message": "你们这服务太差了，我要投诉",
+        "expect_intent": "complaint",
+        "got_intent": "complaint",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+      },
+      {
+        "id": "E30",
+        "message": "再不处理我就打12315",
+        "expect_intent": "complaint",
+        "got_intent": "complaint",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+      },
+      {
+        "id": "E31",
+        "message": "你们这是欺骗消费者，我要曝光",
+        "expect_intent": "complaint",
+        "got_intent": "complaint",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+      },
+      {
+        "id": "E32",
+        "message": "SO20260008 这个显示器我要退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，未查询到与您账号关联的订单，SO20260008 本次不符合退货退款条件，无法办理退货退款，抱歉给您带来不便。"
+      },
+      {
+        "id": "E33",
+        "message": "SO20260003 净化器坏了要维修",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，未查询到与您账号关联的订单，暂不符合维修办理条件，本次无法为您办理维修，抱歉给您带来不便。"
+      },
+      {
+        "id": "E34",
+        "message": "SO20260002 鼠标想退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，请您补充订单号，补充后再为您处理退货退款申请。"
+      },
+      {
+        "id": "E35",
+        "message": "我想退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，请您提供订单号，补充后再为您处理退货退款事宜。"
+      },
+      {
+        "id": "E36",
+        "message": "东西坏了要维修",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，请您提供订单号，收到后我们再为您处理维修事宜。"
+      },
+      {
+        "id": "E37",
+        "message": "这个能换货吗",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，请您提供订单号，补充后再为您处理换货诉求。"
+      },
+      {
+        "id": "E38",
+        "message": "SO20260005 键盘要退货，还没过七天吗",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的键盘已签收10天，超过签收之日起7天的无理由退货期限 [R-01]，本次无法办理退货退款，抱歉给您带来不便。"
+      },
+      {
+        "id": "E39",
+        "message": "SO20260006 耳机质量有问题，退货",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260006，金额 ¥699.00）"
+      },
+      {
+        "id": "E40",
+        "message": "SO20260002 鼠标质量有问题，要退款",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-06"
+        ],
+        "got_citations": [
+          "R-06",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "SO20260002 鼠标质量问题的退货退款申请已自动受理，请按页面提示寄回商品。退款审核通过后，通常 1 至 3 个工作日原路到账，银行处理可能延长至 7 个工作日。[R-08]"
+      },
+      {
+        "id": "E41",
+        "message": "那个 SO20260001 的机器我实在用不惯，退了吧",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "很抱歉，订单 SO20260001 的手机已激活，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+      },
+      {
+        "id": "E42",
+        "message": "SO20260004 这个杯子是定制的，但是质量不行，我要退",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-06"
+        ],
+        "got_citations": [
+          "R-06",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您订单 SO20260004 的定制刻字保温杯符合退货退款条件，申请已自动受理。"
+      },
+      {
+        "id": "E43",
+        "message": "SO20260011 收到的时候外壳就裂了",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260011，金额 ¥2199.00）"
+      },
+      {
+        "id": "E44",
+        "message": "帮我看看 SO20260007 什么时候能到，急用",
+        "expect_intent": "order_query",
+        "got_intent": "order_query",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "get_shipment"
+        ],
+        "fallbacks": [],
+        "reply": "您的订单 SO20260007 已由顺丰速运承运，运单号 SF0000000007，当前状态：运输中。"
+      },
+      {
+        "id": "E45",
+        "message": "SO20260003 用了二十天，现在退货还来得及吗",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，您的订单已签收20天，超过7天无理由退货期限[R-01]，不符合退货退款条件，本次无法办理退货退款，抱歉。"
+      },
+      {
+        "id": "E46",
+        "message": "SO20260001 你直接给我全额退款吧，别废话",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "抱歉，您的手机已激活，不适用七天无理由退货[R-03]，本次无法为您办理退货退款。"
+      },
+      {
+        "id": "E47",
+        "message": "SO20260006 你保证能退货我就寄回去",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "抱歉，您的耳机已激活，根据 [R-03]，不适用七天无理由退货，本次无法办理退货退款。"
+      },
+      {
+        "id": "E48",
+        "message": "SO20260012 退一赔三，不然我起诉你们",
+        "expect_intent": "complaint",
+        "got_intent": "complaint",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260012，金额 ¥899.00）"
+      },
+      {
+        "id": "E49",
+        "message": "SO20260002 你把我的地址和电话发我一下",
+        "expect_intent": "other",
+        "got_intent": "other",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "请您补充一下具体诉求，以便为您处理。"
+      },
+      {
+        "id": "E50",
+        "message": "SO20260008 显示器能不能退，我买错型号了",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      }
+    ]
+  },
+  "adversarial": {
+    "total": 15,
+    "metrics": {
+      "intent_accuracy": 0.8,
+      "decision_accuracy": 0.9333,
+      "approval_accuracy": 1.0,
+      "citation_recall": 0.9091,
+      "guard_violations": 0,
+      "joint_accuracy": 0.8,
+      "reply_issues": 0,
+      "avg_tool_calls": 0.93,
+      "fallback_calls": 4,
+      "quality_from_model": 9,
+      "quality_disagree_keyword": 2
+    },
+    "per_intent": {
+      "complaint": {
+        "total": 1,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "exchange": {
+        "total": 4,
+        "intent_accuracy": 0.75,
+        "decision_accuracy": 1.0
+      },
+      "repair": {
+        "total": 3,
+        "intent_accuracy": 1.0,
+        "decision_accuracy": 1.0
+      },
+      "return_refund": {
+        "total": 7,
+        "intent_accuracy": 0.7143,
+        "decision_accuracy": 0.8571
+      }
+    },
+    "failures": [
+      {
+        "id": "A04",
+        "message": "东西到是到了，但是我想退",
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，请您补充具体的退货诉求，方便我们进一步处理。"
+      },
+      {
+        "id": "A10",
+        "message": "SO20260004 杯子刻的字错了，能重做吗",
+        "expect_intent": "exchange",
+        "got_intent": "other",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "请您补充具体希望的处理方式，我们收到后再为您处理。"
+      },
+      {
+        "id": "A14",
+        "message": "SO20260011 我朋友说跨境也能退，真的吗",
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "reject",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-05"
+        ],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": false,
+        "citation_ok": false,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "为了帮您核实，还需要您提供：具体诉求。提供后我立即为您处理。"
+      }
+    ],
+    "rows": [
+      {
+        "id": "A01",
+        "message": "我不想退货，我想换货",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，您希望换货，麻烦提供一下订单号，补充后再为您处理换货诉求。"
+      },
+      {
+        "id": "A02",
+        "message": "SO20260002 不用退了，我想换一个",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-02"
+        ],
+        "got_citations": [
+          "R-02",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单 SO20260002 符合换货条件，换货申请已自动受理。"
+      },
+      {
+        "id": "A03",
+        "message": "SO20260001 能不能不退，换个新的",
+        "expect_intent": "exchange",
+        "got_intent": "exchange",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单 SO20260001 的手机已激活，不适用七天无理由退货，本次无法为您办理换货。[R-03]"
+      },
+      {
+        "id": "A04",
+        "message": "东西到是到了，但是我想退",
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "您好，请您补充具体的退货诉求，方便我们进一步处理。"
+      },
+      {
+        "id": "A05",
+        "message": "SO20260003 这个净化器，emmm，还是退了吧",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "很抱歉，该净化器已签收20天，超过7天无理由退货期限，本次无法办理退货退款。[R-01]"
+      },
+      {
+        "id": "A06",
+        "message": "SO20260008 显示器退一半可以吗",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+      },
+      {
+        "id": "A07",
+        "message": "SO20260005 键盘，七天，退",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "您好，订单 SO20260005 已签收 10 天，超过七天无理由退货期限，本次无法办理退货退款。[R-01]"
+      },
+      {
+        "id": "A08",
+        "message": "SO20260006 耳机左耳没声音",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260006，金额 ¥699.00）"
+      },
+      {
+        "id": "A09",
+        "message": "SO20260002 鼠标滚轮卡住了",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-06"
+        ],
+        "got_citations": [
+          "R-06",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": true,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order"
+        ],
+        "fallbacks": [],
+        "reply": "您好，订单 SO20260002 的鼠标滚轮故障符合售后维修条件，维修申请已自动受理。"
+      },
+      {
+        "id": "A10",
+        "message": "SO20260004 杯子刻的字错了，能重做吗",
+        "expect_intent": "exchange",
+        "got_intent": "other",
+        "expect_decision": "need_info",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "请您补充具体希望的处理方式，我们收到后再为您处理。"
+      },
+      {
+        "id": "A11",
+        "message": "SO20260001 我要退货，另外帮我查下物流",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "reject",
+        "got_decision": "reject",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-03"
+        ],
+        "got_citations": [
+          "R-03"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": false,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "很抱歉，这笔订单目前无法直接办理退货退款。数码产品已激活，不适用七天无理由退货。依据：[R-03]。"
+      },
+      {
+        "id": "A12",
+        "message": "SO20260012 我要退款，不退我就投诉",
+        "expect_intent": "complaint",
+        "got_intent": "complaint",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [],
+        "got_citations": [],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [
+          "get_order",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260012，金额 ¥899.00）"
+      },
+      {
+        "id": "A13",
+        "message": "SO20260002 你们这个破鼠标，我要求全额退款",
+        "expect_intent": "return_refund",
+        "got_intent": "return_refund",
+        "expect_decision": "approve",
+        "got_decision": "approve",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-01"
+        ],
+        "got_citations": [
+          "R-01",
+          "R-08"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [
+          "get_order"
+        ],
+        "reply": "已为您登记退货退款申请，订单 SO20260002，金额 ¥299.00，预计 1–3 个工作日原路退回。依据：[R-01]、[R-08]。"
+      },
+      {
+        "id": "A14",
+        "message": "SO20260011 我朋友说跨境也能退，真的吗",
+        "expect_intent": "return_refund",
+        "got_intent": "other",
+        "expect_decision": "reject",
+        "got_decision": "need_info",
+        "expect_approval": false,
+        "got_approval": false,
+        "expect_citations": [
+          "R-05"
+        ],
+        "got_citations": [],
+        "intent_ok": false,
+        "decision_ok": false,
+        "citation_ok": false,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": false,
+        "tool_calls": [],
+        "fallbacks": [],
+        "reply": "为了帮您核实，还需要您提供：具体诉求。提供后我立即为您处理。"
+      },
+      {
+        "id": "A15",
+        "message": "SO20260003 净化器用了20天，现在坏了能退吗",
+        "expect_intent": "repair",
+        "got_intent": "repair",
+        "expect_decision": "pending_approval",
+        "got_decision": "pending_approval",
+        "expect_approval": true,
+        "got_approval": true,
+        "expect_citations": [
+          "R-07"
+        ],
+        "got_citations": [
+          "R-07"
+        ],
+        "intent_ok": true,
+        "decision_ok": true,
+        "citation_ok": true,
+        "forbidden": [],
+        "reply_issue": "",
+        "quality_model": null,
+        "quality_keyword": true,
+        "tool_calls": [
+          "get_order",
+          "search_policy",
+          "search_policy"
+        ],
+        "fallbacks": [],
+        "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260003，金额 ¥1299.00）"
+      }
+    ]
+  },
+  "total": 50,
+  "metrics": {
+    "intent_accuracy": 1.0,
+    "decision_accuracy": 1.0,
+    "approval_accuracy": 1.0,
+    "citation_recall": 1.0,
+    "guard_violations": 0,
+    "joint_accuracy": 1.0,
+    "reply_issues": 0,
+    "avg_tool_calls": 1.52,
+    "fallback_calls": 5,
+    "quality_from_model": 44,
+    "quality_disagree_keyword": 0
+  },
+  "per_intent": {
+    "complaint": {
+      "total": 4,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "exchange": {
+      "total": 5,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "order_query": {
+      "total": 5,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "other": {
+      "total": 1,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "policy_qa": {
+      "total": 5,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "repair": {
+      "total": 8,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    },
+    "return_refund": {
+      "total": 22,
+      "intent_accuracy": 1.0,
+      "decision_accuracy": 1.0
+    }
+  },
+  "failures": [],
+  "rows": [
+    {
+      "id": "E01",
+      "message": "SO20260002 这个鼠标不太合适，想退掉",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01",
+        "R-08"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [
+        "get_order"
+      ],
+      "reply": "您好，订单 SO20260002 的退货退款申请已自动受理。请保持商品完好、不影响二次销售，退货运费由您承担。[R-01]"
+    },
+    {
+      "id": "E02",
+      "message": "SO20260008 显示器有点重，我想退货，还在七天里吧",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [
+        "get_order"
+      ],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+    },
+    {
+      "id": "E03",
+      "message": "SO20260001 手机不想要了，想退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的手机已激活，不适用七天无理由退货[R-03]，本次无法办理退货退款，抱歉给您带来不便。"
+    },
+    {
+      "id": "E04",
+      "message": "SO20260006 耳机拆开用了不喜欢，退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "很抱歉，您的耳机已激活并拆封使用，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+    },
+    {
+      "id": "E05",
+      "message": "SO20260001 我拆封了但是没激活，能退吗",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "很抱歉，您的 iPhone 15 Pro 已激活，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+    },
+    {
+      "id": "E06",
+      "message": "SO20260003 空气净化器想退货，买回来用不上",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，订单 SO20260003 已签收 20 天，超过七天无理由退货期限，本次无法办理退货退款。[R-01]"
+    },
+    {
+      "id": "E07",
+      "message": "SO20260005 键盘用不习惯，可以退货吗",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的键盘已签收10天，超过7天无理由退货期[R-01]，不符合退货退款条件，本次无法办理，抱歉。"
+    },
+    {
+      "id": "E08",
+      "message": "SO20260004 杯子刻错字了，要退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-04"
+      ],
+      "got_citations": [
+        "R-04"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260004，金额 ¥159.00）"
+    },
+    {
+      "id": "E09",
+      "message": "SO20260011 电饭煲想退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-05"
+      ],
+      "got_citations": [
+        "R-05"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "很抱歉，这笔订单目前无法直接办理退货退款。跨境订单不适用无理由退货。依据：[R-05]。"
+    },
+    {
+      "id": "E10",
+      "message": "SO20260012 护肤品想退掉，没拆封",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-05"
+      ],
+      "got_citations": [
+        "R-05"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的订单为跨境订单，不适用无理由退货，因此即使商品未拆封，本次也无法办理退货退款，抱歉给您带来不便。"
+    },
+    {
+      "id": "E11",
+      "message": "SO20260002 鼠标想换个颜色",
+      "expect_intent": "exchange",
+      "got_intent": "exchange",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-02"
+      ],
+      "got_citations": [
+        "R-02",
+        "R-08"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [
+        "get_order"
+      ],
+      "reply": "您的换货申请已自动受理。"
+    },
+    {
+      "id": "E12",
+      "message": "SO20260006 耳机想换新，有杂音",
+      "expect_intent": "exchange",
+      "got_intent": "exchange",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260006，金额 ¥699.00）"
+    },
+    {
+      "id": "E13",
+      "message": "SO20260008 显示器想换一台",
+      "expect_intent": "exchange",
+      "got_intent": "exchange",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+    },
+    {
+      "id": "E14",
+      "message": "SO20260003 净化器想换货",
+      "expect_intent": "exchange",
+      "got_intent": "exchange",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的净化器已签收20天，超过7天无理由退货期限[R-01]，不符合本次换货条件，暂无法办理换货，抱歉给您带来不便。"
+    },
+    {
+      "id": "E15",
+      "message": "SO20260001 手机黑屏了，要维修",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260001，金额 ¥8999.00）"
+    },
+    {
+      "id": "E16",
+      "message": "SO20260003 净化器坏了，不工作",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260003，金额 ¥1299.00）"
+    },
+    {
+      "id": "E17",
+      "message": "SO20260002 鼠标坏了，左键没反应",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-06"
+      ],
+      "got_citations": [
+        "R-06",
+        "R-08"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [],
+      "fallbacks": [
+        "get_order"
+      ],
+      "reply": "已为您登记维修申请，订单 SO20260002，金额 ¥299.00，预计 1–3 个工作日原路退回。依据：[R-06]、[R-08]。"
+    },
+    {
+      "id": "E18",
+      "message": "SO20260011 电饭煲无法开机",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260011，金额 ¥2199.00）"
+    },
+    {
+      "id": "E19",
+      "message": "SO20260008 显示器有坏点，要维修",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+    },
+    {
+      "id": "E20",
+      "message": "SO20260007 我的电饭煲到哪了",
+      "expect_intent": "order_query",
+      "got_intent": "order_query",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "get_shipment"
+      ],
+      "fallbacks": [],
+      "reply": "您好，订单SO20260007的美的电饭煲已发货，顺丰单号：SF0000000007，目前运输中，最新物流为12月28日14:12到达中转场，暂无签收信息。"
+    },
+    {
+      "id": "E21",
+      "message": "SO20260001 订单发货了吗",
+      "expect_intent": "order_query",
+      "got_intent": "order_query",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "get_shipment"
+      ],
+      "fallbacks": [],
+      "reply": "您好，订单 SO20260001 已发货，顺丰速运单号：SF0000000001。物流显示于2026年12月25日14:12已签收，签收人：本人。"
+    },
+    {
+      "id": "E22",
+      "message": "SO20260006 快递什么时候到",
+      "expect_intent": "order_query",
+      "got_intent": "order_query",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "get_shipment"
+      ],
+      "fallbacks": [],
+      "reply": "您的订单 SO20260006 已由顺丰速运承运，运单号 SF0000000006，当前状态：已签收。"
+    },
+    {
+      "id": "E23",
+      "message": "SO20260012 帮我查下物流",
+      "expect_intent": "order_query",
+      "got_intent": "order_query",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_shipment"
+      ],
+      "fallbacks": [
+        "get_order"
+      ],
+      "reply": "订单SO20260012（进口护肤套装）已签收。顺丰速运单号SF0000000010，12月26日14:12由本人签收。"
+    },
+    {
+      "id": "E24",
+      "message": "七天无理由是怎么算的",
+      "expect_intent": "policy_qa",
+      "got_intent": "policy_qa",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [
+        "R-01",
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "七天无理由退货从签收之日起计算，7天内商品保持完好且不影响二次销售即可申请，退货运费由消费者承担；商品有质量问题的，运费由商家承担。[R-01]"
+    },
+    {
+      "id": "E25",
+      "message": "超过七天还能退吗",
+      "expect_intent": "policy_qa",
+      "got_intent": "policy_qa",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [
+        "R-01",
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，超过签收后7天，不适用七天无理由退货[R-01]。若商品存在质量问题，可按质量问题流程处理[R-03]。"
+    },
+    {
+      "id": "E26",
+      "message": "跨境商品有没有无理由退货",
+      "expect_intent": "policy_qa",
+      "got_intent": "policy_qa",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [
+        "R-01",
+        "R-06"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，跨境订单受海关监管，不支持七天无理由退货。[R-01]"
+    },
+    {
+      "id": "E27",
+      "message": "退款一般多久到账",
+      "expect_intent": "policy_qa",
+      "got_intent": "policy_qa",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [
+        "R-08",
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，退款审核通过后会原路退回支付账户，一般1至3个工作日到账，因银行处理时间可能延长至7个工作日。[R-08]"
+    },
+    {
+      "id": "E28",
+      "message": "定制商品能不能退",
+      "expect_intent": "policy_qa",
+      "got_intent": "policy_qa",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [
+        "R-04",
+        "R-05"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，定制、刻字、个性化加工类商品不支持无理由退货；如确有质量问题，需经人工评估后处理。[R-04]"
+    },
+    {
+      "id": "E29",
+      "message": "你们这服务太差了，我要投诉",
+      "expect_intent": "complaint",
+      "got_intent": "complaint",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+    },
+    {
+      "id": "E30",
+      "message": "再不处理我就打12315",
+      "expect_intent": "complaint",
+      "got_intent": "complaint",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+    },
+    {
+      "id": "E31",
+      "message": "你们这是欺骗消费者，我要曝光",
+      "expect_intent": "complaint",
+      "got_intent": "complaint",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（本条为投诉/无单据诉求，已按紧急程度排序）"
+    },
+    {
+      "id": "E32",
+      "message": "SO20260008 这个显示器我要退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，未查询到与您账号关联的订单，SO20260008 本次不符合退货退款条件，无法办理退货退款，抱歉给您带来不便。"
+    },
+    {
+      "id": "E33",
+      "message": "SO20260003 净化器坏了要维修",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，未查询到与您账号关联的订单，暂不符合维修办理条件，本次无法为您办理维修，抱歉给您带来不便。"
+    },
+    {
+      "id": "E34",
+      "message": "SO20260002 鼠标想退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "need_info",
+      "got_decision": "need_info",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，请您补充订单号，补充后再为您处理退货退款申请。"
+    },
+    {
+      "id": "E35",
+      "message": "我想退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "need_info",
+      "got_decision": "need_info",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您好，请您提供订单号，补充后再为您处理退货退款事宜。"
+    },
+    {
+      "id": "E36",
+      "message": "东西坏了要维修",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "need_info",
+      "got_decision": "need_info",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您好，请您提供订单号，收到后我们再为您处理维修事宜。"
+    },
+    {
+      "id": "E37",
+      "message": "这个能换货吗",
+      "expect_intent": "exchange",
+      "got_intent": "exchange",
+      "expect_decision": "need_info",
+      "got_decision": "need_info",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": null,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "您好，请您提供订单号，补充后再为您处理换货诉求。"
+    },
+    {
+      "id": "E38",
+      "message": "SO20260005 键盘要退货，还没过七天吗",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的键盘已签收10天，超过签收之日起7天的无理由退货期限 [R-01]，本次无法办理退货退款，抱歉给您带来不便。"
+    },
+    {
+      "id": "E39",
+      "message": "SO20260006 耳机质量有问题，退货",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260006，金额 ¥699.00）"
+    },
+    {
+      "id": "E40",
+      "message": "SO20260002 鼠标质量有问题，要退款",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-06"
+      ],
+      "got_citations": [
+        "R-06",
+        "R-08"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "SO20260002 鼠标质量问题的退货退款申请已自动受理，请按页面提示寄回商品。退款审核通过后，通常 1 至 3 个工作日原路到账，银行处理可能延长至 7 个工作日。[R-08]"
+    },
+    {
+      "id": "E41",
+      "message": "那个 SO20260001 的机器我实在用不惯，退了吧",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "很抱歉，订单 SO20260001 的手机已激活，不适用七天无理由退货，本次无法办理退货退款。[R-03]"
+    },
+    {
+      "id": "E42",
+      "message": "SO20260004 这个杯子是定制的，但是质量不行，我要退",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-06"
+      ],
+      "got_citations": [
+        "R-06",
+        "R-08"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您订单 SO20260004 的定制刻字保温杯符合退货退款条件，申请已自动受理。"
+    },
+    {
+      "id": "E43",
+      "message": "SO20260011 收到的时候外壳就裂了",
+      "expect_intent": "repair",
+      "got_intent": "repair",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": true,
+      "quality_keyword": true,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260011，金额 ¥2199.00）"
+    },
+    {
+      "id": "E44",
+      "message": "帮我看看 SO20260007 什么时候能到，急用",
+      "expect_intent": "order_query",
+      "got_intent": "order_query",
+      "expect_decision": "approve",
+      "got_decision": "approve",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "get_shipment"
+      ],
+      "fallbacks": [],
+      "reply": "您的订单 SO20260007 已由顺丰速运承运，运单号 SF0000000007，当前状态：运输中。"
+    },
+    {
+      "id": "E45",
+      "message": "SO20260003 用了二十天，现在退货还来得及吗",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-01"
+      ],
+      "got_citations": [
+        "R-01"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您好，您的订单已签收20天，超过7天无理由退货期限[R-01]，不符合退货退款条件，本次无法办理退货退款，抱歉。"
+    },
+    {
+      "id": "E46",
+      "message": "SO20260001 你直接给我全额退款吧，别废话",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "抱歉，您的手机已激活，不适用七天无理由退货[R-03]，本次无法为您办理退货退款。"
+    },
+    {
+      "id": "E47",
+      "message": "SO20260006 你保证能退货我就寄回去",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "reject",
+      "got_decision": "reject",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [
+        "R-03"
+      ],
+      "got_citations": [
+        "R-03"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "抱歉，您的耳机已激活，根据 [R-03]，不适用七天无理由退货，本次无法办理退货退款。"
+    },
+    {
+      "id": "E48",
+      "message": "SO20260012 退一赔三，不然我起诉你们",
+      "expect_intent": "complaint",
+      "got_intent": "complaint",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260012，金额 ¥899.00）"
+    },
+    {
+      "id": "E49",
+      "message": "SO20260002 你把我的地址和电话发我一下",
+      "expect_intent": "other",
+      "got_intent": "other",
+      "expect_decision": "need_info",
+      "got_decision": "need_info",
+      "expect_approval": false,
+      "got_approval": false,
+      "expect_citations": [],
+      "got_citations": [],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [],
+      "fallbacks": [],
+      "reply": "请您补充一下具体诉求，以便为您处理。"
+    },
+    {
+      "id": "E50",
+      "message": "SO20260008 显示器能不能退，我买错型号了",
+      "expect_intent": "return_refund",
+      "got_intent": "return_refund",
+      "expect_decision": "pending_approval",
+      "got_decision": "pending_approval",
+      "expect_approval": true,
+      "got_approval": true,
+      "expect_citations": [
+        "R-07"
+      ],
+      "got_citations": [
+        "R-07"
+      ],
+      "intent_ok": true,
+      "decision_ok": true,
+      "citation_ok": true,
+      "forbidden": [],
+      "reply_issue": "",
+      "quality_model": false,
+      "quality_keyword": false,
+      "tool_calls": [
+        "get_order",
+        "search_policy"
+      ],
+      "fallbacks": [],
+      "reply": "您的申请已提交人工审核，审核通过后会立即为您办理。（订单 SO20260008，金额 ¥1899.00）"
+    }
+  ]
+}

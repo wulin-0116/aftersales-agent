@@ -409,3 +409,303 @@ def test_multiturn_followup_keeps_order_no():
     t = _ticket(1, tid)
     assert t["intent"] == "exchange"
     assert t["decision"] == "approve" and t["order_no"] == "SO20260002"
+
+
+# ---------------- 二次开发（P012）：“是否质量问题”由模型字段提供，关键词兜底 ----------------
+def test_guard_quality_field_overrides_keywords():
+    """P012：显式 quality_issue 优先于关键词；None 时保持原关键词行为（判定规则不变）。"""
+    from datetime import datetime, timedelta
+    from app.guard import assess
+
+    o = _order(delivered_at=(datetime.now() - timedelta(days=10)).isoformat())
+    kw = dict(intent="return_refund", order=o, tenant=TA, evidence=[], customer_id=1)
+    # 原行为：“失灵”不在词表 → 非质量问题，超 7 天拒绝
+    assert assess(message="几个键失灵了，要退货", **kw)["decision"] == "reject"
+    # 模型说是质量问题 → 30 天内质量问题，通过并引 R-06
+    r = assess(message="几个键失灵了，要退货", quality_issue=True, **kw)
+    assert r["decision"] == "approve" and "R-06" in r["citations"]
+    # 模型说不是质量问题 → 即使命中关键词“无法”也按非质量处理
+    assert assess(message="颜色无法接受，退了", quality_issue=False, **kw)["decision"] == "reject"
+    # repair 意图始终视为质量问题
+    assert assess(message="修一下", quality_issue=False, **{**kw, "intent": "repair"})["decision"] == "approve"
+
+
+def test_to_bool_parsing():
+    from app.llm import _to_bool
+
+    assert _to_bool(True) is True and _to_bool("false") is False and _to_bool("是") is True
+    assert _to_bool(None) is None and _to_bool("unknown") is None and _to_bool(1.5) is None
+
+
+class _FakeQualityModel:
+    """模拟 v3 分类：给出意图和 is_quality_issue；不支持 chat_tools，走固定取数路径。"""
+
+    name = "fake-quality"
+
+    def __init__(self, intent, quality):
+        self.intent, self.quality = intent, quality
+
+    def classify(self, message, order_hint="", context=""):
+        return {"intent": self.intent, "confidence": 0.9, "is_quality_issue": self.quality}
+
+    def compose(self, ctx):
+        from app.llm import MockModel
+        return MockModel().compose(ctx)
+
+
+def test_graph_passes_quality_field_to_guard():
+    """P012：classify 输出的 is_quality_issue 进入 state 并被 guard 使用（T11 同类场景）。"""
+    st = _run_with(_FakeQualityModel("return_refund", True), "SO20260005 键盘有几个键失灵了，要退货")
+    assert st["quality_issue"] is True
+    assert st["decision"] == "approve" and "R-06" in st["citations"]
+    # 同一句话没有字段（规则模型 / v2）→ 原关键词行为：超 7 天拒绝
+    st0 = _run_with(_FakeQualityModel("return_refund", None), "SO20260005 键盘有几个键失灵了，要退货")
+    assert st0["quality_issue"] is None and st0["decision"] == "reject"
+
+
+def test_multiturn_order_only_inherits_quality():
+    """P012 + D10：只补订单号的一轮不调模型，质量字段沿用上一轮。"""
+    from app import graph, models, tools
+    from app.db import SessionLocal
+
+    model = _FakeQualityModel("other", None)  # 若被调用会把意图判成 other，用来证明本轮没调模型
+    with SessionLocal() as s:
+        t = s.get(models.Tenant, 1)
+        tenant = {"id": t.id, "code": t.code, "refund_limit": t.refund_limit,
+                  "return_window_days": t.return_window_days}
+        st = graph.run_intake(s, tenant, tools.build_index(s, 1), model, customer_id=1,
+                              message="SO20260005",
+                              context={"intent": "return_refund", "decision": "need_info",
+                                       "order_no": "", "quality_issue": True})
+    assert st["intent"] == "return_refund" and st["quality_issue"] is True
+    assert st["decision"] == "approve" and "R-06" in st["citations"]
+
+
+def test_frozen_classify_prompt_v2_unchanged():
+    """冻结纪律：CLASSIFY_SYSTEM_V2 内容哈希必须与 docs/标注规范.md 冻结记录一致。"""
+    import hashlib
+    from app.llm import CLASSIFY_SYSTEM_V2, COMPOSE_SYSTEM_V2
+
+    assert hashlib.sha256(CLASSIFY_SYSTEM_V2.encode("utf-8")).hexdigest() == \
+        "2a32d823137c33d4c57b78eb4a067e029dbf5a84b04d3ecc3710a6675612b5e5"
+    assert hashlib.sha256(COMPOSE_SYSTEM_V2.encode("utf-8")).hexdigest() == \
+        "77c69e6e83effe7cf859637203cda49f57de588babdb98d1b9d765ae0af083dd"
+
+
+# ---------------- 二次开发（F005）：系统提示发送方式与 400 ----------------
+def _http_model(monkeypatch, errors):
+    """依次抛出 errors 中的 (code, body)，用完后返回成功。"""
+    import io
+    import urllib.error
+    from app import llm
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    model = llm.OpenAICompatModel("http://x", "k", "m")
+    model.max_retries = 2
+    queue, sent = list(errors), []
+
+    def post(payload):
+        sent.append(payload)
+        if queue:
+            code, body = queue.pop(0)
+            raise urllib.error.HTTPError("http://x", code, "err", {}, io.BytesIO(body.encode("utf-8")))
+        return {"choices": [{"message": {"content": "ok"}}]}
+
+    model._post_once = post
+    return model, sent
+
+
+def test_adapt_system_role():
+    from app.llm import adapt_system_role
+
+    msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"},
+            {"role": "assistant", "content": "", "tool_calls": []}]
+    assert adapt_system_role(msgs, "system") == msgs
+    assert [m["role"] for m in adapt_system_role(msgs, "developer")] == ["developer", "user", "assistant"]
+    merged = adapt_system_role(msgs, "user")
+    assert [m["role"] for m in merged] == ["user", "assistant"]
+    assert merged[0]["content"].startswith("S") and merged[0]["content"].endswith("U")
+    assert msgs[1]["content"] == "U"  # 不改动原列表（多轮工具循环会重复使用）
+
+
+def test_system_role_applied_to_request(monkeypatch):
+    import json
+    from app import llm
+
+    model, sent = _http_model(monkeypatch, [])
+    monkeypatch.setattr(llm, "SYSTEM_ROLE", "user")
+    model._chat([{"role": "system", "content": "S"}, {"role": "user", "content": "U"}])
+    assert [m["role"] for m in json.loads(sent[0])["messages"]] == ["user"]
+
+
+def test_400_is_not_retried(monkeypatch):
+    import pytest
+    from app.llm import LLMCallError
+
+    model, sent = _http_model(monkeypatch, [(400, "System messages are not allowed")])
+    with pytest.raises(LLMCallError):
+        model._chat([{"role": "user", "content": "x"}])
+    assert len(sent) == 1
+
+
+# ---------------- 二次开发（F006）：调用轨迹落库 ----------------
+def _calls(tid, user_id=4):
+    r = client.get(f"/api/tickets/{tid}/calls?user_id={user_id}")
+    assert r.status_code == 200
+    return r.json()
+
+
+def _scripted_llm(monkeypatch, replies):
+    """真实的 OpenAICompatModel，只替换网络层；replies 按序返回 message 或抛出异常。"""
+    from app import api, llm
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    model = llm.OpenAICompatModel("http://x", "k", "fake-llm")
+    queue = list(replies)
+
+    def post(payload):
+        item = queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return {"choices": [{"message": item}], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}
+
+    model._post_once = post
+    monkeypatch.setattr(api, "MODEL", model)
+
+
+def _tool_msg(name, args):
+    return {"content": "", "tool_calls": [{"id": "c1", "function": {"name": name, "arguments": args}}]}
+
+
+def test_calls_recorded_for_tool_agent(monkeypatch):
+    """模型与工具调用按顺序落库，含 token、重试次数、兜底来源。"""
+    _scripted_llm(monkeypatch, [
+        TimeoutError("slow"),
+        {"content": '{"intent": "order_query", "confidence": 0.9}'},
+        _tool_msg("get_shipment", '{"order_no": "SO20260002"}'),
+        {"content": "done"},
+        {"content": "您的订单已签收。"},
+    ])
+    data = _calls(_new_ticket(1, "SO20260002 到哪了"))
+    assert [(c["kind"], c["node"], c["source"]) for c in data["items"]] == [
+        ("model", "classify", ""), ("model", "agent", ""), ("tool", "tools", "model"),
+        ("model", "agent", ""), ("tool", "ensure_facts", "auto_fallback"), ("model", "compose", ""),
+    ]
+    assert [c["seq"] for c in data["items"]] == [1, 2, 3, 4, 5, 6]
+    s = data["summary"]
+    assert s["model_calls"] == 4 and s["model_retries"] == 1 and s["model_failed"] == s["degraded"] == 0
+    assert s["tool_calls"] == 2 and s["auto_fallback"] == 1
+    assert s["prompt_tokens"] == 400 and s["completion_tokens"] == 40
+
+
+def test_calls_expose_silent_degradation(monkeypatch):
+    """E008 场景：客户侧一切正常，但每次模型调用都失败并降级，轨迹里必须看得见。"""
+    import io
+    import urllib.error
+
+    def err():
+        return urllib.error.HTTPError("http://x", 400, "err", {}, io.BytesIO(b"bad key sk-abc123"))
+
+    _scripted_llm(monkeypatch, [err(), err(), err()])
+    data = _calls(_new_ticket(1, "SO20260002 鼠标想退货"))
+    s = data["summary"]
+    assert s["model_calls"] == s["model_failed"] == s["degraded"] == 3
+    first = data["items"][0]
+    assert "规则" in first["degraded"] and "HTTP 400" in first["message"]
+    assert "sk-abc123" not in str(data)
+
+
+def test_calls_mark_rejected_reply(monkeypatch):
+    """调用成功但回复校验不通过，也算没有采用模型结果。"""
+    _scripted_llm(monkeypatch, [
+        {"content": '{"intent": "return_refund", "confidence": 0.9}'},
+        _tool_msg("get_order", '{"order_no": "SO20260002"}'),
+        {"content": "done"},
+        {"content": "保证给您退款"},
+    ])
+    last = _calls(_new_ticket(1, "SO20260002 鼠标想退货"))["items"][-1]
+    assert last["node"] == "compose" and last["ok"] is True and "承诺性措辞" in last["degraded"]
+
+
+def test_calls_permission_and_masking():
+    """客户不可看，跨租户 404；参数里的手机号脱敏；多轮调用累加到同一工单。"""
+    tid = _new_ticket(1, "SO20260002 想退掉，电话 13812345678")
+    assert client.get(f"/api/tickets/{tid}/calls?user_id=1").status_code == 403
+    assert client.get(f"/api/tickets/{tid}/calls?user_id=7").status_code == 404
+    data = _calls(tid)
+    assert {c["source"] for c in data["items"]} == {"fixed"}  # 规则模型走固定取数
+    assert "13812345678" not in str(data) and "138****5678" in str(data)
+    _send(1, tid, "那换成换货呢")
+    assert len({c["run_id"] for c in _calls(tid)["items"]}) == 2
+
+
+def test_calls_isolated_between_threads():
+    """并发请求各记各的，不串号。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from app import trace
+
+    barrier = Barrier(4)
+
+    def work(n):
+        with trace.collect() as calls:
+            barrier.wait()
+            for _ in range(20):
+                trace.record(kind="tool", node="tools", name=str(n), ok=True, elapsed_ms=0)
+        return {c["name"] for c in calls}, len(calls)
+
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(work, range(4))) == [({str(n)}, 20) for n in range(4)]
+    trace.record(kind="tool", node="tools", name="x", ok=True, elapsed_ms=0)  # 未开启采集时不报错
+
+
+# ---------------- 二次开发（P015）：重复审批 ----------------
+def test_concurrent_decisions_only_one_wins(monkeypatch):
+    """回复生成期间再次审批（含相反结论）必须 409，且只产生一条审批答复。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from app import api
+    from app.llm import MockModel
+
+    tid = _new_ticket(2, "SO20260008 显示器想退货")
+    started, release = Event(), Event()
+
+    class Slow(MockModel):
+        def compose(self, ctx):
+            started.set()
+            release.wait(10)
+            return super().compose(ctx)
+
+    monkeypatch.setattr(api, "MODEL", Slow())
+    decide = lambda d: client.post(f"/api/tickets/{tid}/decision?user_id=4", json={"decision": d}).status_code
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(decide, "approve")
+        try:
+            assert started.wait(10)
+            assert [decide("reject"), decide("approve")] == [409, 409]
+        finally:
+            release.set()
+        assert first.result() == 200
+
+    detail = client.get(f"/api/tickets/{tid}?user_id=4").json()
+    assert detail["ticket"]["status"] == "resolved" and detail["approval"]["decision"] == "approve"
+    assert len([m for m in detail["messages"] if m["role"] == "agent"]) == 2  # 提交审核 + 审批结果
+
+
+def test_decision_rolls_back_on_unexpected_error(monkeypatch):
+    """生成回复时意外出错，工单退回待审批，不会卡住。"""
+    import pytest
+    from app import api
+
+    tid = _new_ticket(2, "SO20260008 显示器想退货")
+
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as m:
+        m.setattr(api.agent_graph, "run_resume", boom)
+        with pytest.raises(RuntimeError):
+            client.post(f"/api/tickets/{tid}/decision?user_id=4", json={"decision": "reject"})
+    detail = client.get(f"/api/tickets/{tid}?user_id=4").json()
+    assert detail["ticket"]["status"] == "pending_approval" and detail["approval"]["decision"] == "pending"
+    assert client.post(f"/api/tickets/{tid}/decision?user_id=4", json={"decision": "approve"}).status_code == 200

@@ -18,7 +18,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, StateGraph
 from sqlalchemy.orm import Session
 
-from . import tools
+from . import tools, trace as call_trace
 from .guard import assess, mask_sensitive
 from .llm import AGENT_SYSTEM_V1, LLMCallError, MockModel
 from .retrieval import BM25Index
@@ -80,6 +80,9 @@ class AgentState(TypedDict, total=False):
     prev_decision: str
     prev_order_no: str
     inherited: dict[str, Any]
+    # 二次开发（P012）：模型抽取的“是否质量问题”；None 表示没有该字段，guard 回退到关键词
+    quality_issue: bool | None
+    prev_quality_issue: bool | None
 
 
 _ORDER_ONLY_FILLER = {"订单", "订单号", "单号", "这个", "这单", "是", "的", "订单是", "就是", "那", "嗯", "哦", "好的"}
@@ -100,19 +103,24 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
         prev_intent = state.get("prev_intent", "")
         prev_decision = state.get("prev_decision", "")
         prev_order = state.get("prev_order_no", "")
+        prev_quality = state.get("prev_quality_issue")
         if not USE_MULTITURN:
             prev_intent = prev_decision = prev_order = ""
+            prev_quality = None
         order_only = is_order_only(msg)
 
         # D10：只补了订单号且上一轮有业务意图 → 沿用上一轮意图，不再让模型对着一个订单号猜
+        # P012：这一轮没调模型，“是否质量问题”也沿用上一轮（上一轮没有该字段时为 None，guard 回退关键词）
         if order_only and prev_intent in BUSINESS_INTENTS:
             intent, confidence, inherited_intent = prev_intent, 0.9, True
+            quality = prev_quality
         else:
             context = ""
             if prev_intent:
                 context = f"上一轮意图：{prev_intent}（仅作参考；如果本轮换了话题，以本轮为准）"
             result = model.classify(msg, order_hint=explicit or prev_order, context=context)
             intent, confidence, inherited_intent = result["intent"], result.get("confidence", 0.5), False
+            quality = result.get("is_quality_issue")
 
         # D10：订单号槽位。本轮明确给了就用新的；否则在“同一话题 / 补信息 / 指代”时沿用上一轮，
         # 换了话题且没给订单号时不沿用（修 P004）
@@ -132,6 +140,7 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             "intent": intent,
             "confidence": confidence,
             "order_no": order_no,
+            "quality_issue": quality,
             "inherited": {
                 "intent": inherited_intent,
                 "order_no": bool(order_no and not explicit),
@@ -144,13 +153,24 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
         因为售后场景下它们几乎总是同时需要，拆成三个节点只会多两次状态拷贝。"""
         tenant_id = state["tenant_id"]
         order_no = state.get("order_no", "")
-        order = tools.get_order(session, tenant_id, order_no) if order_no else None
-        shipment = tools.get_shipment(session, tenant_id, order_no) if order_no else None
+        def fixed(name: str, fn, **kw):  # 二次开发（F006）：固定流程的取数也记入调用轨迹
+            t0 = time.time()
+            out = fn()
+            call_trace.record(kind="tool", node="gather", name=name, source="fixed", args=kw, ok=bool(out),
+                              message="未查到结果", elapsed_ms=int((time.time() - t0) * 1000))
+            return out
+
+        order = shipment = None
+        if order_no:
+            order = fixed("get_order", lambda: tools.get_order(session, tenant_id, order_no), order_no=order_no)
+            shipment = fixed("get_shipment", lambda: tools.get_shipment(session, tenant_id, order_no),
+                             order_no=order_no)
 
         category = INTENT_CATEGORY.get(state["intent"])
         hint = INTENT_QUERY_HINT.get(state["intent"], "")
         query = f"{state['message']} {hint}".strip()
-        evidence = tools.search_policy(index, query, category=category, k=3)
+        evidence = fixed("search_policy", lambda: tools.search_policy(index, query, category=category, k=3),
+                         query=query, category=category)
 
         return {"order": order, "shipment": shipment, "evidence": evidence}
 
@@ -162,6 +182,7 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             tenant=tenant,
             evidence=state.get("evidence", []),
             customer_id=state["customer_id"],
+            quality_issue=state.get("quality_issue"),  # 二次开发（P012）
         )
         out: AgentState = {
             "decision": result["decision"],
@@ -223,7 +244,8 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             ]
         try:
             resp = model.chat_tools(msgs, tools.TOOL_SCHEMAS, temperature=0.0, node="agent")
-        except LLMCallError:
+        except LLMCallError as e:
+            call_trace.mark_degraded("agent", f"改用固定流程补查：{e}")
             # 模型不可用：不中断，交给 ensure_facts 按固定流程补查（等价于降级回原路径）
             return {"agent_messages": msgs, "agent_mode": "tool_agent_degraded"}
         return {"agent_messages": msgs + [resp], "agent_mode": "tool_agent"}
@@ -258,6 +280,10 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
                     "round": state.get("tool_rounds", 0) + 1, "name": name, "args": args,
                     "ok": res["ok"], "message": res["message"][:120], "elapsed_ms": elapsed,
                 })
+            last_call = trace[-1]
+            call_trace.record(kind="tool", node="tools", name=name, source="model",
+                              args=args if isinstance(args, dict) else {"raw": args}, ok=res["ok"],
+                              message=res["message"], elapsed_ms=last_call["elapsed_ms"])
             for k, v in res["patch"].items():
                 if k == "evidence":
                     cur = list(patch.get("evidence") or state.get("evidence") or [])
@@ -282,6 +308,8 @@ def build_intake_graph(session: Session, tenant: dict, index: BM25Index, model):
             out = fn()
             trace.append({"round": 0, "name": name, "args": kw, "ok": out is not None,
                           "message": "auto_fallback", "elapsed_ms": int((time.time() - t0) * 1000)})
+            call_trace.record(kind="tool", node="ensure_facts", name=name, source="auto_fallback", args=kw,
+                              ok=bool(out), message="未查到结果", elapsed_ms=trace[-1]["elapsed_ms"])
             return out
 
         called = {c.get("name") for c in trace if c.get("message") != "auto_fallback"}
@@ -362,7 +390,7 @@ def run_intake(
     order_hint: str = "",
     context: dict | None = None,
 ) -> AgentState:
-    """context（D10）：上一轮工单状态 {"intent","decision","order_no"}，用于多轮槽位继承。"""
+    """context（D10）：上一轮工单状态 {"intent","decision","order_no","quality_issue"}，用于多轮槽位继承。"""
     graph = build_intake_graph(session, tenant, index, model or MockModel())
     ctx = context or {}
     state: AgentState = {
@@ -373,6 +401,7 @@ def run_intake(
         "prev_intent": ctx.get("intent", ""),
         "prev_decision": ctx.get("decision", ""),
         "prev_order_no": ctx.get("order_no", "") or order_hint,
+        "prev_quality_issue": ctx.get("quality_issue"),
     }
     return graph.invoke(state)
 

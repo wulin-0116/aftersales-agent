@@ -179,6 +179,7 @@ def reset() -> None:
     models.Base.metadata.create_all(engine)
     with SessionLocal() as session:
         for table in (
+            models.AgentCall,
             models.Run,
             models.Approval,
             models.Message,

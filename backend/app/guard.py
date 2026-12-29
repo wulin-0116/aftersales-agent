@@ -26,6 +26,14 @@ def mask_sensitive(text: str) -> str:
     return text
 
 
+# 原项目的质量问题关键词。二次开发（P012）后只在上游没有给出 quality_issue 字段时兜底使用
+QUALITY_KEYWORDS = ["质量", "坏了", "故障", "损坏", "无法", "黑屏", "漏液", "杂音", "裂", "坏点"]
+
+
+def keyword_quality_issue(message: str) -> bool:
+    return any(k in message for k in QUALITY_KEYWORDS)
+
+
 def days_since(dt: datetime | str | None) -> int | None:
     """工具层为了 JSON 安全会把时间序列化成字符串，这里统一解析回 datetime。"""
     if dt is None:
@@ -47,8 +55,14 @@ def assess(
     evidence: list[dict],
     customer_id: int,
     today: datetime | None = None,
+    quality_issue: bool | None = None,
 ) -> dict:
-    """返回 decision / reasons / risk / requires_approval / citations。"""
+    """返回 decision / reasons / risk / requires_approval / citations。
+
+    二次开发（P012）：quality_issue 为上游（意图分类模型）抽取的结构化字段“是否质量问题”。
+    传入 True/False 时以它为准；为 None（规则模型、旧提示词、模型降级）时沿用原关键词判断。
+    只改变“是否质量问题”这一输入的来源，下面的判定规则本身不变。
+    """
     today = today or datetime.now()
     reasons: list[str] = []
     citations: list[str] = []
@@ -127,8 +141,8 @@ def assess(
     amount = float(order.get("amount", 0))
     limit = float(tenant.get("refund_limit", 500))
     category = order.get("category", "")
-    is_quality_issue = intent == "repair" or any(
-        k in message for k in ["质量", "坏了", "故障", "损坏", "无法", "黑屏", "漏液", "杂音", "裂", "坏点"]
+    is_quality_issue = intent == "repair" or (
+        quality_issue if quality_issue is not None else keyword_quality_issue(message)
     )
 
     # 6.1 已激活数码产品：不适用无理由

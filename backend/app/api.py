@@ -11,11 +11,11 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import graph as agent_graph
-from . import models, tools
+from . import models, tools, trace
 from .db import get_session
 from .guard import mask_sensitive
 from .llm import build_model
@@ -179,6 +179,7 @@ def _run_agent(session: Session, ticket: models.Ticket, customer: models.User, m
             "intent": prev.get("intent", ""),
             "decision": prev.get("decision", ""),
             "order_no": prev.get("order_no", "") or ticket.order_no or "",
+            "quality_issue": prev.get("quality_issue"),  # 二次开发（P012）
         }
     state = agent_graph.run_intake(
         session,
@@ -193,7 +194,9 @@ def _run_agent(session: Session, ticket: models.Ticket, customer: models.User, m
     return state
 
 
-def _persist(session: Session, ticket: models.Ticket, state: dict, customer_msg: str) -> None:
+def _persist(
+    session: Session, ticket: models.Ticket, state: dict, customer_msg: str, calls: list[dict]
+) -> None:
     now = datetime.now()
     session.add(
         models.Message(
@@ -230,14 +233,14 @@ def _persist(session: Session, ticket: models.Ticket, state: dict, customer_msg:
     else:
         ticket.status = "resolved"
 
-    session.add(
-        models.Run(
-            ticket_id=ticket.id,
-            stage="awaiting_approval" if state.get("requires_approval") else "responded",
-            state_json=json.dumps(state, ensure_ascii=False),
-            created_at=now,
-        )
+    run = models.Run(
+        ticket_id=ticket.id,
+        stage="awaiting_approval" if state.get("requires_approval") else "responded",
+        state_json=json.dumps(state, ensure_ascii=False),
+        created_at=now,
     )
+    session.add(run)
+    trace.save(session, ticket, run, calls)  # 二次开发（F006）
     session.commit()
 
 
@@ -276,8 +279,9 @@ def _stream_reply(session: Session, ticket: models.Ticket, customer: models.User
     演示用的规则模型不支持逐 token 生成，所以是"整段生成 + 分片下发"；
     接真实模型时把 _chunks(reply) 换成模型的 stream 迭代器即可，协议不变。
     """
-    state = _run_agent(session, ticket, customer, message)
-    _persist(session, ticket, state, message)
+    with trace.collect() as calls:
+        state = _run_agent(session, ticket, customer, message)
+    _persist(session, ticket, state, message, calls)
     reply = state.get("reply", "")
 
     async def event_stream():
@@ -395,20 +399,42 @@ def decide(
         raise HTTPException(409, "缺少运行态，无法续跑")
     state = json.loads(run.state_json)
 
-    resumed = agent_graph.run_resume(MODEL, state, decision, note)
-    reply = resumed.get("reply", "")
-
+    # 二次开发（P015）：生成回复要几秒，必须先占住审批再调模型，否则这期间重复点击会多次审批，
+    # 甚至“通过”和“驳回”同时生效。条件更新由数据库保证只有一个请求成功。
+    now = datetime.now()
+    claimed = session.execute(
+        update(models.Ticket)
+        .where(models.Ticket.id == ticket.id, models.Ticket.status == "pending_approval")
+        .values(status="resolved" if decision == "approve" else "rejected", decision=decision, updated_at=now)
+    )
+    if claimed.rowcount != 1:
+        session.rollback()
+        raise HTTPException(409, "该工单已被审批，请刷新查看结果")
     approval = session.scalar(
         select(models.Approval)
         .where(models.Approval.ticket_id == ticket.id)
         .order_by(models.Approval.id.desc())
     )
-    now = datetime.now()
     if approval:
         approval.decision = decision
         approval.approver_id = approver.id
         approval.note = note
         approval.decided_at = now
+    session.commit()
+
+    try:
+        with trace.collect() as calls:
+            resumed = agent_graph.run_resume(MODEL, state, decision, note)
+    except Exception:
+        # 模型失败已在 compose 内降级，走到这里是意外错误：退回待审批，允许重新审批
+        ticket.status, ticket.decision = "pending_approval", state.get("decision", "")
+        if approval:
+            approval.decision, approval.approver_id = "pending", None
+            approval.note, approval.decided_at = "", None
+        session.commit()
+        raise
+    reply = resumed.get("reply", "")
+    now = datetime.now()
 
     session.add(
         models.Message(
@@ -419,17 +445,15 @@ def decide(
             created_at=now,
         )
     )
-    ticket.status = "resolved" if decision == "approve" else "rejected"
-    ticket.decision = decision
     ticket.updated_at = now
-    session.add(
-        models.Run(
-            ticket_id=ticket.id,
-            stage="responded",
-            state_json=json.dumps({**state, "decision": decision, "reply": reply}, ensure_ascii=False),
-            created_at=now,
-        )
+    resumed_run = models.Run(
+        ticket_id=ticket.id,
+        stage="responded",
+        state_json=json.dumps({**state, "decision": decision, "reply": reply}, ensure_ascii=False),
+        created_at=now,
     )
+    session.add(resumed_run)
+    trace.save(session, ticket, resumed_run, calls)  # 二次开发（F006）
     session.commit()
     return {"ticket_id": ticket.id, "reply": mask_sensitive(reply)}
 
@@ -484,7 +508,8 @@ def ticket_trace(
             "title": "意图识别",
             "summary": f"判定为「{intent}」，置信度 {st.get('confidence', 0):.0%}"
             + (f"，提取到订单号 {st['order_no']}" if st.get("order_no") else "，未提供订单号"),
-            "output": {"intent": intent, "confidence": st.get("confidence"), "order_no": st.get("order_no")},
+            "output": {"intent": intent, "confidence": st.get("confidence"), "order_no": st.get("order_no"),
+                       "quality_issue": st.get("quality_issue")},  # 二次开发（P012）：None=未抽取，guard 用关键词
         },
         {
             "node": "gather",
@@ -526,6 +551,52 @@ def ticket_trace(
         "stage": run.stage,
         "model": MODEL.name,
         "steps": steps,
+    }
+
+
+@router.get("/tickets/{ticket_id}/calls")
+def ticket_calls(
+    ticket_id: int, user_id: int = Query(...), session: Session = Depends(get_session)
+) -> dict:
+    """二次开发（F006）：工单的模型调用与工具调用明细，跨多轮和审批续跑，按发生顺序排列。
+
+    仅客服 / 主管可看：里面有失败原因、模型名、token 等内部信息。
+    """
+    user = _user(session, user_id)
+    if user.role == "customer":
+        raise HTTPException(403, "客户无权查看调用明细")
+    ticket = session.get(models.Ticket, ticket_id)
+    if ticket is None or ticket.tenant_id != user.tenant_id:
+        raise HTTPException(404, "ticket not found")
+
+    calls = session.scalars(
+        select(models.AgentCall).where(models.AgentCall.ticket_id == ticket.id).order_by(models.AgentCall.id)
+    ).all()
+    model_calls = [c for c in calls if c.kind == "model"]
+    tool_calls = [c for c in calls if c.kind == "tool"]
+    return {
+        "ticket_id": ticket.id,
+        "summary": {
+            "model_calls": len(model_calls),
+            "model_failed": sum(not c.ok for c in model_calls),
+            "model_retries": sum(c.attempts - 1 for c in model_calls),
+            "degraded": sum(bool(c.degraded) for c in model_calls),
+            "tool_calls": len(tool_calls),
+            "auto_fallback": sum(c.source == "auto_fallback" for c in tool_calls),
+            "prompt_tokens": sum(c.prompt_tokens for c in model_calls),
+            "completion_tokens": sum(c.completion_tokens for c in model_calls),
+            "elapsed_ms": sum(c.elapsed_ms for c in calls),
+        },
+        "items": [
+            {
+                "run_id": c.run_id, "seq": c.seq, "kind": c.kind, "node": c.node, "name": c.name,
+                "source": c.source, "args": c.args_json, "ok": c.ok, "message": c.message,
+                "degraded": c.degraded, "elapsed_ms": c.elapsed_ms, "attempts": c.attempts,
+                "prompt_tokens": c.prompt_tokens, "completion_tokens": c.completion_tokens,
+                "created_at": c.created_at.isoformat(timespec="seconds"),
+            }
+            for c in calls
+        ],
     }
 
 

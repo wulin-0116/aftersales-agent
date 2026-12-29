@@ -137,3 +137,28 @@ class Run(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
     ticket: Mapped[Ticket] = relationship()
+
+
+class AgentCall(Base):
+    """二次开发（F006）：Agent 执行中的每次模型调用与工具调用，一次一行。"""
+
+    __tablename__ = "agent_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)              # 本次执行内的顺序，从 1 开始
+    kind: Mapped[str] = mapped_column(String(8))           # model / tool
+    node: Mapped[str] = mapped_column(String(24))          # classify / agent / tools / ensure_facts / gather / compose
+    name: Mapped[str] = mapped_column(String(64))          # 模型名或工具名
+    source: Mapped[str] = mapped_column(String(16), default="")   # 工具：model / auto_fallback / fixed
+    args_json: Mapped[str] = mapped_column(Text, default="{}")    # 工具参数（已脱敏）
+    ok: Mapped[bool] = mapped_column(Boolean)
+    message: Mapped[str] = mapped_column(Text, default="")        # 失败原因
+    degraded: Mapped[str] = mapped_column(String(200), default="")   # 模型结果未被采用的原因，空 = 正常采用
+    elapsed_ms: Mapped[int] = mapped_column(Integer)
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime)

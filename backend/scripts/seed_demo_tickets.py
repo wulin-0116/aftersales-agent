@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 
 from app import graph as agent_graph
-from app import models, tools
+from app import models, tools, trace
 from app.db import SessionLocal
 from app.llm import build_model
 from app.seed import ensure_data
@@ -91,14 +91,15 @@ def seed(count: int = 40) -> None:
                     "return_window_days": t.return_window_days,
                 }
 
-            state = agent_graph.run_intake(
-                session,
-                tenants[tid],
-                indexes[tid],
-                model,
-                customer_id=user.id,
-                message=message,
-            )
+            with trace.collect() as calls:
+                state = agent_graph.run_intake(
+                    session,
+                    tenants[tid],
+                    indexes[tid],
+                    model,
+                    customer_id=user.id,
+                    message=message,
+                )
 
             # 把时间摊到最近 7 天，越近的越多
             days_ago = rng.choice([0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 6])
@@ -145,14 +146,15 @@ def seed(count: int = 40) -> None:
                         created_at=created,
                     )
                 )
-            session.add(
-                models.Run(
-                    ticket_id=ticket.id,
-                    stage="awaiting_approval" if state.get("requires_approval") else "responded",
-                    state_json=__import__("json").dumps(state, ensure_ascii=False),
-                    created_at=updated,
-                )
+            run = models.Run(
+                ticket_id=ticket.id,
+                stage="awaiting_approval" if state.get("requires_approval") else "responded",
+                state_json=__import__("json").dumps(state, ensure_ascii=False),
+                created_at=updated,
             )
+            session.add(run)
+            # 二次开发（F006）：演示工单也写调用轨迹，时间与工单一起往前拨
+            trace.save(session, ticket, run, [{**c, "created_at": updated} for c in calls])
 
         session.commit()
         total = session.scalar(select(models.Ticket.id).order_by(models.Ticket.id.desc()))
