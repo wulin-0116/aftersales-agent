@@ -238,7 +238,8 @@ def test_foreign_order_not_exposed():
     detail = client.get(f"/api/tickets/{tid}?user_id=1").json()
     assert detail["order"] is None
 
-    trace = client.get(f"/api/tickets/{tid}/trace?user_id=1").json()
+    # F009 后客户不能看执行链路；用主管身份确认链路里也没有他人订单信息
+    trace = client.get(f"/api/tickets/{tid}/trace?user_id=4").json()
     gather = next(s for s in trace["steps"] if s["node"] == "gather")
     assert gather["output"]["sku"] is None
     assert gather["output"]["amount"] is None
@@ -858,8 +859,8 @@ def test_human_request_hands_off_with_summary():
     assert client.get(f"/api/tickets/{tid}?user_id=1").json()["handoff"] is None
 
     staff_nodes = [s["node"] for s in client.get(f"/api/tickets/{tid}/trace?user_id=4").json()["steps"]]
-    cust_nodes = [s["node"] for s in client.get(f"/api/tickets/{tid}/trace?user_id=1").json()["steps"]]
-    assert "handoff" in staff_nodes and "handoff" not in cust_nodes
+    assert "handoff" in staff_nodes
+    assert client.get(f"/api/tickets/{tid}/trace?user_id=1").status_code == 403
 
 
 def test_complaint_ticket_has_handoff_and_keeps_approval():
@@ -957,6 +958,62 @@ def test_handoff_complete_requires_staff_and_cannot_repeat():
 
     again = client.post(f"/api/tickets/{tid}/handoff/complete?user_id=4")
     assert again.status_code == 409
+
+
+# ---------------- 二次开发（F009）：客户视图只给客户该看的 ----------------
+def test_customer_detail_hides_internal_fields():
+    """客户看工单：有对话、本人订单、状态、引用条款原文；没有风险、判定理由、检索分数、审批意见。"""
+    tid = _new_ticket(1, "SO20260002 这个鼠标不太合适，想退掉")
+    cust = client.get(f"/api/tickets/{tid}?user_id=1").json()
+    staff = client.get(f"/api/tickets/{tid}?user_id=4").json()
+
+    assert "risk" not in cust["ticket"] and "risk" in staff["ticket"]
+    assert cust["ticket"]["status"] == staff["ticket"]["status"]
+    assert cust["reasons"] == [] and staff["reasons"]
+    assert cust["order"]["order_no"] == "SO20260002"
+    assert cust["messages"] == staff["messages"]
+
+    # 条款只给回复里引用的那几条，不带 BM25 分数与命中词
+    codes = {e["code"] for e in cust["evidence"]}
+    assert codes == set(cust["citations"]) and codes
+    assert all(set(e) == {"code", "title", "content"} for e in cust["evidence"])
+    assert all("score" in e for e in staff["evidence"])
+
+    for t in client.get("/api/tickets?user_id=1").json()["items"]:
+        assert "risk" not in t
+    assert all("risk" in t for t in client.get("/api/tickets?user_id=4").json()["items"])
+
+
+def test_customer_cannot_see_approval_or_trace():
+    """待审批工单：客户看不到审批理由，也看不到执行链路；主管照常可见。"""
+    tid = _new_ticket(2, "SO20260008 显示器想退货")
+    cust = client.get(f"/api/tickets/{tid}?user_id=2").json()
+    assert cust["ticket"]["status"] == "pending_approval"
+    assert cust["approval"] is None and cust["handoff"] is None
+    assert client.get(f"/api/tickets/{tid}?user_id=4").json()["approval"]["reason"]
+    assert client.get(f"/api/tickets/{tid}/trace?user_id=2").status_code == 403
+    assert client.get(f"/api/tickets/{tid}/trace?user_id=4").status_code == 200
+
+
+def test_customer_stream_meta_has_no_internal_fields():
+    """SSE 只发给客户本人：meta 里不带判定理由与检索分数，带工单状态。"""
+    import json
+
+    r = client.post("/api/tickets?user_id=1", json={"message": "SO20260002 这个鼠标不太合适，想退掉"})
+    meta = next(json.loads(line[5:])["meta"] for line in r.text.splitlines()
+                if line.startswith("data:") and '"meta"' in line)
+    assert meta["reasons"] == [] and meta["status"] == "resolved"
+    assert all(set(e) == {"code", "title", "content"} for e in meta["evidence"])
+
+
+def test_eval_run_requires_staff(monkeypatch):
+    """跑评测会消耗模型调用，客户不能触发。"""
+    import app.eval.runner as runner
+
+    monkeypatch.setattr(runner, "run_eval", lambda *a, **k: {"ok": True})
+    assert client.post("/api/eval/run?user_id=1").status_code == 403
+    assert client.post("/api/eval/run").status_code == 422
+    assert client.post("/api/eval/run?user_id=4").json() == {"ok": True}
 
 
 def test_stats_counts_handoff_as_escalated():

@@ -66,8 +66,12 @@ def _user(session: Session, user_id: int) -> models.User:
 
 
 # ---------------------------------------------------------------- 工单
-def _ticket_dict(t: models.Ticket) -> dict:
-    return {
+def _is_staff(user: models.User) -> bool:
+    return user.role != "customer"
+
+
+def _ticket_dict(t: models.Ticket, staff: bool = True) -> dict:
+    out = {
         "id": t.id,
         "ticket_no": t.ticket_no,
         "order_no": t.order_no,
@@ -79,6 +83,20 @@ def _ticket_dict(t: models.Ticket) -> dict:
         "created_at": t.created_at.isoformat(timespec="minutes"),
         "updated_at": t.updated_at.isoformat(timespec="minutes"),
     }
+    if not staff:
+        # 二次开发（F009）：风险等级是内部分级，客户不可见
+        out.pop("risk")
+    return out
+
+
+def _public_clauses(state: dict) -> list[dict]:
+    """二次开发（F009）：客户只看回复里实际引用的条款原文，不看检索召回的分数、命中词和未引用条款。"""
+    cited = state.get("cited_clauses")
+    if cited is None:
+        codes = set(state.get("citations") or [])
+        cited = [e for e in state.get("evidence") or [] if e.get("code") in codes]
+    return [{"code": c.get("code", ""), "title": c.get("title", ""), "content": c.get("content", "")}
+            for c in cited]
 
 
 @router.get("/tickets")
@@ -94,7 +112,7 @@ def list_tickets(
     if status:
         stmt = stmt.where(models.Ticket.status == status)
     tickets = session.scalars(stmt.order_by(models.Ticket.updated_at.desc()).limit(50)).all()
-    return {"items": [_ticket_dict(t) for t in tickets]}
+    return {"items": [_ticket_dict(t, _is_staff(user)) for t in tickets]}
 
 
 @router.get("/tickets/{ticket_id}")
@@ -132,6 +150,31 @@ def get_ticket(
         if order:
             order.pop("customer_id", None)
 
+    staff = _is_staff(user)
+    if not staff:
+        # 二次开发（F009）：客户视图只给对话、本人订单/物流、处理状态和回复引用的条款。
+        # 判定理由、风险、检索分数、审批意见、交接摘要都是内部信息，客户侧不返回。
+        return {
+            "ticket": _ticket_dict(ticket, staff=False),
+            "messages": [
+                {
+                    "id": m.id,
+                    "role": m.role,
+                    "content": m.content,
+                    "citations": json.loads(m.citations or "[]"),
+                    "created_at": m.created_at.isoformat(timespec="minutes"),
+                }
+                for m in messages
+            ],
+            "order": order,
+            "shipment": state.get("shipment"),
+            "evidence": _public_clauses(state),
+            "reasons": [],
+            "citations": state.get("citations", []),
+            "approval": None,
+            "handoff": None,
+        }
+
     return {
         "ticket": _ticket_dict(ticket),
         "messages": [
@@ -161,7 +204,7 @@ def get_ticket(
             else None
         ),
         # 二次开发（F008）：交接摘要是内部信息（含待办、判定理由），只给客服与主管看
-        "handoff": state.get("handoff") if user.role != "customer" else None,
+        "handoff": state.get("handoff"),
     }
 
 
@@ -294,8 +337,8 @@ def _stream_pending_notice(session: Session, ticket: models.Ticket, customer_msg
 
     async def event_stream():
         meta = {"meta": {"ticket_id": ticket.id, "intent": ticket.intent, "decision": ticket.decision,
-                         "requires_approval": requires_approval, "citations": [], "evidence": [],
-                         "reasons": []}}
+                         "status": ticket.status, "requires_approval": requires_approval,
+                         "citations": [], "evidence": [], "reasons": []}}
         yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
         for piece in _chunks(notice):
             yield f"data: {json.dumps({'delta': piece}, ensure_ascii=False)}\n\n"
@@ -318,15 +361,17 @@ def _stream_reply(session: Session, ticket: models.Ticket, customer: models.User
     reply = state.get("reply", "")
 
     async def event_stream():
+        # 二次开发（F009）：这条流只发给客户本人，不带判定理由和检索分数
         meta = {
             "meta": {
                 "ticket_id": ticket.id,
                 "intent": state.get("intent"),
                 "decision": state.get("decision"),
+                "status": ticket.status,
                 "requires_approval": state.get("requires_approval"),
                 "citations": state.get("citations", []),
-                "evidence": state.get("evidence", []),
-                "reasons": state.get("reasons", []),
+                "evidence": _public_clauses(state),
+                "reasons": [],
             }
         }
         yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
@@ -547,7 +592,10 @@ def eval_report() -> dict:
 
 
 @router.post("/eval/run")
-def eval_run() -> dict:
+def eval_run(user_id: int = Query(...), session: Session = Depends(get_session)) -> dict:
+    """二次开发（F009）：接真实模型时跑一次评测要消耗大量 token，原来任何人都能触发；限客服/主管。"""
+    if not _is_staff(_user(session, user_id)):
+        raise HTTPException(403, "客户无权运行评测")
     from .eval.runner import run_eval
 
     return run_eval()
@@ -568,6 +616,9 @@ def ticket_trace(
         raise HTTPException(404, "ticket not found")
     if user.role == "customer" and ticket.customer_id != user.id:
         raise HTTPException(404, "ticket not found")
+    # 二次开发（F009）：执行链路含意图置信度、风险、判定理由、模型名，是给客服/主管的排查工具
+    if user.role == "customer":
+        raise HTTPException(403, "客户无权查看执行链路")
 
     run = session.scalar(
         select(models.Run).where(models.Run.ticket_id == ticket.id).order_by(models.Run.id.desc())
@@ -623,9 +674,9 @@ def ticket_trace(
             "output": {"reply": st.get("reply", "")},
         },
     ]
-    # 二次开发（F008）：转人工的工单多一步——告诉人工为什么转、要做什么（仅客服/主管可见）
+    # 二次开发（F008）：转人工的工单多一步——告诉人工为什么转、要做什么
     handoff = st.get("handoff")
-    if handoff and user.role != "customer":
+    if handoff:
         steps.insert(3, {
             "node": "handoff",
             "title": "转人工交接",

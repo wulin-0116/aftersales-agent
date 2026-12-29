@@ -30,6 +30,7 @@
 8. **评测门禁**：每次推送自动跑单测，并用规则模型跑冻结评测集、与基线逐题比对，任何一题退化即失败（`scripts/eval_gate.py`）。
 9. **评测体系**：冻结测试集 `data/eval/test_v1.jsonl`（56 题）与多轮集 `data/eval/multiturn_v1.jsonl`（8 条）；`runner.py` 支持 `--dataset` / `--multiturn`、回复校验、联合指标、工具调用统计、结果存档。
 10. **转人工与交接摘要**：投诉、客户主动要求人工、多轮未解决时转人工；给客服/主管生成交接摘要（转人工原因、诉求、订单、已查事实、判定理由、待办），一句话概述由模型生成并校验，不通过回退模板；人工处理完毕可关闭工单。同时修复 P007（追问/拒绝不再显示已解决）。设计见 `docs/转人工交接摘要.md`。
+11. **客户视图收口**：客户只看对话、本人订单、处理进度和回复引用的条款；风险、判定理由、执行链路、检索分数、审批意见只给客服/主管（后端接口按身份返回，不只是前端隐藏）；评测触发限员工（P016 / F009）。
 
 **评测结果**（详见 `docs/实验记录.md`、`docs/消融矩阵.md`）：
 
@@ -238,8 +239,8 @@ npm run build
 
 | 身份 | 能做什么 |
 |---|---|
-| 张伟 / 李娜 / 王强（客户） | 发起工单、追问 |
-| 客服小周 | 查看全部工单 |
+| 张伟 / 李娜 / 王强（客户） | 发起工单、追问；只看对话、订单、处理进度与引用条款 |
+| 客服小周 | 查看全部工单、判定依据、执行链路、交接摘要 |
 | 主管老陈 | 审批通过 / 驳回 |
 
 演示订单：`SO20260001`（已激活 iPhone）、`SO20260002`（鼠标，可退）、
@@ -251,15 +252,15 @@ npm run build
 |---|---|---|
 | GET | `/api/bootstrap` | 租户、用户、当前模型 |
 | GET | `/api/tickets?user_id=` | 工单列表（按角色与租户过滤） |
-| GET | `/api/tickets/{id}?user_id=` | 工单详情：消息、订单、证据、审批、转人工交接摘要（仅客服/主管） |
+| GET | `/api/tickets/{id}?user_id=` | 工单详情：消息、订单、条款、状态；员工另含判定理由、风险、检索分数、审批、交接摘要 |
 | POST | `/api/tickets?user_id=` | 新建工单，**SSE 流式**返回答复 |
 | POST | `/api/tickets/{id}/message?user_id=` | 追加消息，**SSE 流式**返回 |
-| GET | `/api/tickets/{id}/trace?user_id=` | 执行链路：四个节点的输入输出与摘要 |
+| GET | `/api/tickets/{id}/trace?user_id=` | 执行链路：节点的输入输出与摘要（客户身份 403） |
 | GET | `/api/tickets/{id}/calls?user_id=` | 调用明细：每次模型 / 工具调用的参数、耗时、token、失败与降级（客户身份 403） |
 | GET | `/api/stats/overview?user_id=&days=` | 运营看板：量、转人工率、时长、积压、趋势（客户身份 403） |
 | POST | `/api/tickets/{id}/decision?user_id=` | 审批通过 / 驳回，续跑生成 |
 | POST | `/api/tickets/{id}/handoff/complete?user_id=` | 转人工处理完毕，`handed_off` → `resolved`（仅客服/主管） |
-| GET/POST | `/api/eval/report` `/api/eval/run` | 评估报告 |
+| GET/POST | `/api/eval/report` `/api/eval/run?user_id=` | 评估报告；运行评估限客服/主管 |
 
 SSE 事件：`{"meta":{...}}` → `{"delta":"..."}` × N → `{"done":true}`。
 接真实模型时把 `_chunks(reply)` 换成模型的 stream 迭代器即可，协议不变。

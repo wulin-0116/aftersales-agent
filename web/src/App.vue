@@ -74,6 +74,30 @@ function statusPill(s: string) {
   return 'gray'
 }
 
+// 二次开发（F009）：客户看到的处理进度，用客户能懂的话说，不出现风险、判定等内部用语
+const CUSTOMER_PROGRESS: Record<string, string> = {
+  pending_approval: '您的申请正在人工审核，结果出来后会在这里通知您。',
+  handed_off: '已转接人工客服，客服接手后会在这里回复您。',
+  pending_info: '还需要您补充信息，直接在下方回复即可。',
+  resolved: '本次问题已处理完成，如有其他问题可以继续留言或新建工单。',
+  rejected: '本次申请暂不符合售后条件，具体原因见对话中的答复。',
+  open: '正在处理中。',
+}
+
+// 对话标题右侧的标签：转人工/审批之后，显示工单状态比显示本轮判定更准确
+const headPill = computed(() => {
+  const st = detail.value?.ticket.status || meta.value?.status
+  if (st) return { text: STATUS_TEXT[st] || st, cls: statusPill(st) }
+  if (meta.value?.decision) {
+    const d = meta.value.decision
+    return {
+      text: DECISION_TEXT[d] || d,
+      cls: meta.value.requires_approval ? 'amber' : d === 'reject' ? 'red' : 'teal',
+    }
+  }
+  return null
+})
+
 async function loadTickets() {
   if (!user.value) return
   const res = await api.tickets(user.value.id)
@@ -87,7 +111,8 @@ async function openTicket(id: number) {
   meta.value = null
   localMessages.value = []
   detail.value = await api.ticket(id, user.value.id)
-  trace.value = await api.trace(id, user.value.id).catch(() => null)
+  // 二次开发（F009）：执行链路只给客服/主管，客户不请求
+  trace.value = isCustomer.value ? null : await api.trace(id, user.value.id).catch(() => null)
   await scrollBottom()
 }
 
@@ -298,7 +323,7 @@ watch(tab, () => {
 
       <section class="content">
         <StatsBoard v-if="tab === 'stats' && user" :user-id="user.id" />
-        <EvalCenter v-else-if="tab === 'eval'" />
+        <EvalCenter v-else-if="tab === 'eval' && user" :user-id="user.id" />
 
         <div v-else class="wb">
           <!-- 工单列表 -->
@@ -321,9 +346,10 @@ watch(tab, () => {
                     {{ STATUS_TEXT[t.status] || t.status }}
                   </span>
                 </div>
-                <div class="msg">{{ t.order_no }} · {{ INTENT_TEXT[t.intent] || t.intent || '待识别' }}</div>
+                <div class="msg" v-if="isCustomer">{{ t.order_no || '未关联订单' }}</div>
+                <div class="msg" v-else>{{ t.order_no }} · {{ INTENT_TEXT[t.intent] || t.intent || '待识别' }}</div>
                 <div class="meta">
-                  <span class="pill" :class="t.risk === 'high' ? 'red' : t.risk === 'mid' ? 'amber' : 'gray'">
+                  <span v-if="t.risk" class="pill" :class="t.risk === 'high' ? 'red' : t.risk === 'mid' ? 'amber' : 'gray'">
                     风险 {{ t.risk }}
                   </span>
                   <span style="font-size:10.5px;color:var(--ink3)">{{ t.updated_at.slice(11) }}</span>
@@ -337,11 +363,11 @@ watch(tab, () => {
           <div class="card chat">
             <div class="card-head">
               <h2>{{ detail?.ticket.ticket_no || '新会话' }}</h2>
-              <span class="hint" v-if="detail">{{ detail.ticket.order_no }} · {{ INTENT_TEXT[detail.ticket.intent] }}</span>
+              <span class="hint" v-if="detail">
+                {{ detail.ticket.order_no }}<template v-if="!isCustomer"> · {{ INTENT_TEXT[detail.ticket.intent] }}</template>
+              </span>
               <div class="right">
-                <span v-if="meta?.decision" class="pill" :class="meta.requires_approval ? 'amber' : meta.decision === 'reject' ? 'red' : 'teal'">
-                  {{ DECISION_TEXT[meta.decision] || meta.decision }}
-                </span>
+                <span v-if="headPill" class="pill" :class="headPill.cls">{{ headPill.text }}</span>
               </div>
             </div>
 
@@ -376,7 +402,7 @@ watch(tab, () => {
               </div>
               <div v-else-if="sending" class="bubble-row">
                 <div class="avatar agent">AI</div>
-                <div class="bubble agent typing">正在检索政策并判定…</div>
+                <div class="bubble agent typing">{{ isCustomer ? '正在为您查询…' : '正在检索政策并判定…' }}</div>
               </div>
             </div>
 
@@ -389,7 +415,7 @@ watch(tab, () => {
               ></textarea>
               <div class="chat-actions">
                 <span class="hint">
-                  {{ isCustomer ? '消息会流式返回，判定依据显示在右侧' : '切换到客户身份可发起工单' }}
+                  {{ isCustomer ? '订单信息与处理进度显示在右侧' : '切换到客户身份可发起工单' }}
                 </span>
                 <button class="btn primary" :disabled="!isCustomer || sending || !draft.trim()" @click="send">
                   {{ sending ? '生成中…' : '发送' }}
@@ -400,8 +426,19 @@ watch(tab, () => {
 
           <!-- 右栏 -->
           <div class="card">
-            <div class="card-head"><h2>判定与依据</h2></div>
+            <div class="card-head"><h2>{{ isCustomer ? '订单与进度' : '判定与依据' }}</h2></div>
             <div class="side">
+              <!-- 二次开发（F009）：客户只看处理进度，不看判定理由、风险、执行链路 -->
+              <div v-if="isCustomer && detail" class="side-block">
+                <div class="side-title">
+                  处理进度
+                  <span class="pill" :class="statusPill(detail.ticket.status)">
+                    {{ STATUS_TEXT[detail.ticket.status] || detail.ticket.status }}
+                  </span>
+                </div>
+                <div class="progress-text">{{ CUSTOMER_PROGRESS[detail.ticket.status] || CUSTOMER_PROGRESS.open }}</div>
+              </div>
+
               <template v-if="detail?.order">
                 <div class="side-title">订单</div>
                 <div class="kv"><span>订单号</span><span class="mono">{{ detail.order.order_no }}</span></div>
@@ -454,7 +491,7 @@ watch(tab, () => {
                 </div>
               </div>
 
-              <template v-if="detail?.reasons?.length || meta?.reasons?.length">
+              <template v-if="!isCustomer && (detail?.reasons?.length || meta?.reasons?.length)">
                 <div class="side-title">判定理由</div>
                 <div
                   v-for="(r, i) in (detail?.reasons ?? meta?.reasons ?? [])"
@@ -504,8 +541,8 @@ watch(tab, () => {
 
               <div v-if="detail?.evidence?.length || meta?.evidence?.length" class="side-block">
                 <div class="side-title">
-                  政策依据
-                  <span class="pill gray">{{ (detail?.evidence ?? meta?.evidence ?? []).length }} 条召回</span>
+                  {{ isCustomer ? '相关售后条款' : '政策依据' }}
+                  <span v-if="!isCustomer" class="pill gray">{{ (detail?.evidence ?? meta?.evidence ?? []).length }} 条召回</span>
                 </div>
                 <div
                   v-for="e in (detail?.evidence ?? meta?.evidence ?? [])"
@@ -514,11 +551,11 @@ watch(tab, () => {
                 >
                   <span class="code">{{ e.code }}</span><span class="t">{{ e.title }}</span>
                   <div class="c">{{ e.content }}</div>
-                  <div class="m">BM25 {{ e.score }} · 命中词 {{ e.matched.join('、') }}</div>
+                  <div v-if="e.score !== undefined" class="m">BM25 {{ e.score }} · 命中词 {{ (e.matched || []).join('、') }}</div>
                 </div>
               </div>
 
-              <div v-if="!detail" class="empty">选择或新建工单后显示判定依据</div>
+              <div v-if="!detail" class="empty">{{ isCustomer ? '选择或新建工单后显示订单与进度' : '选择或新建工单后显示判定依据' }}</div>
             </div>
           </div>
         </div>

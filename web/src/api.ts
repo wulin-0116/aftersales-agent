@@ -27,7 +27,7 @@ export interface Ticket {
   intent: string
   status: string
   decision: string
-  risk: string
+  risk?: string // 二次开发（F009）：客户身份不返回
   requires_approval: boolean
   created_at: string
   updated_at: string
@@ -56,10 +56,11 @@ export interface OrderInfo {
 export interface Evidence {
   code: string
   title: string
-  category: string
+  category?: string
   content: string
-  score: number
-  matched: string[]
+  // 二次开发（F009）：检索分数与命中词只对客服/主管返回
+  score?: number
+  matched?: string[]
 }
 
 /** 二次开发（F008）：转人工交接摘要。只对客服/主管返回。 */
@@ -191,7 +192,7 @@ export const api = {
       body: JSON.stringify({ note }),
     }),
   evalReport: () => req<EvalReport>('/eval/report'),
-  runEval: () => req<EvalReport>('/eval/run', { method: 'POST' }),
+  runEval: (userId: number) => req<EvalReport>(`/eval/run?user_id=${userId}`, { method: 'POST' }),
 }
 
 /** 消费 SSE：meta 先到，delta 逐片到达，最后 done。 */

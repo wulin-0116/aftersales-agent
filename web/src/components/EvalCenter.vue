@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { api, type EvalBlock, type EvalReport } from '../api'
 
+const props = defineProps<{ userId: number }>()
 const report = ref<EvalReport | null>(null)
 const loading = ref(false)
 const error = ref('')
@@ -31,9 +32,9 @@ async function run() {
   loading.value = true
   error.value = ''
   try {
-    report.value = await api.runEval()
+    report.value = await api.runEval(props.userId)
   } catch (e: any) {
-    error.value = '评估执行失败'
+    error.value = String(e?.message || e).includes('403') ? '当前身份无权运行评估' : '评估执行失败'
   } finally {
     loading.value = false
   }
