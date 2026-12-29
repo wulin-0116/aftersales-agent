@@ -1,0 +1,14 @@
+{"id": "G01", "user": "张伟", "type": "gap", "message": "发票丢了还能退货吗", "note": "条款未提发票"}
+{"id": "G02", "user": "李娜", "type": "gap", "message": "退货必须用原来的包装盒寄回吗", "note": "条款只说商品完好，未提包装盒"}
+{"id": "G03", "user": "张伟", "type": "gap", "message": "退货能不能安排上门取件", "note": "条款未提取件方式"}
+{"id": "G04", "user": "李娜", "type": "gap", "message": "运费险怎么赔", "note": "条款未提运费险"}
+{"id": "G05", "user": "张伟", "type": "gap", "message": "申请换货后新的一般几天能寄到", "note": "条款只有换货申请期限，没有寄出时效"}
+{"id": "G06", "user": "王强", "type": "gap", "message": "跨境商品退货要寄到哪个仓库", "note": "条款未提退货地址"}
+{"id": "G07", "user": "王强", "type": "gap", "message": "跨境退货的话当时交的税费退不退", "note": "条款未提税费"}
+{"id": "G08", "user": "李娜", "type": "gap", "message": "退货的时候赠品要不要一起退回", "note": "条款未提赠品"}
+{"id": "C01", "user": "张伟", "type": "answerable", "message": "无理由退货的运费是谁承担", "clause": "R-01", "must": ["消费者", "您", "自行"], "note": "消费者承担"}
+{"id": "C02", "user": "李娜", "type": "answerable", "message": "换货有没有时间限制", "clause": "R-02", "must": ["15"], "note": "签收 15 天内"}
+{"id": "C03", "user": "王强", "type": "answerable", "message": "跨境换货的往返运费谁出", "clause": "R-03", "must": ["商家"], "note": "商家承担"}
+{"id": "C04", "user": "李娜", "type": "answerable", "message": "刻字的定制商品支持无理由退货吗", "clause": "R-04", "must": ["不支持", "不适用", "不能", "无法"], "note": "不支持"}
+{"id": "C05", "user": "王强", "type": "answerable", "message": "退款审核通过后多久到账", "clause": "R-05", "must": ["7"], "note": "3 至 7 个工作日"}
+{"id": "C06", "user": "张伟", "type": "answerable", "message": "手机激活以后还能七天无理由退货吗", "clause": "R-03", "must": ["不适用", "不支持", "不能", "无法"], "note": "不适用，质量问题除外"}

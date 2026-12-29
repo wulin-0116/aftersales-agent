@@ -737,3 +737,68 @@ def test_eval_sessions_are_independent_and_fileless():
         a.delete(a.scalars(select(models.Order)).first())
         a.commit()
         assert count(a) == total - 1 and count(b) == total
+
+
+# ---------------- 二次开发（P014）：条款没写的政策问题 ----------------
+def test_prompt_v4_v5_use_new_compose_and_v3_classify(monkeypatch):
+    from app import llm
+
+    model, seen = llm.OpenAICompatModel("http://x", "k", "m"), []
+
+    def fake(messages, temperature=0, node=""):
+        seen.append(messages[0]["content"])
+        return '{"intent": "policy_qa", "is_quality_issue": false}' if node == "classify" else \
+            "这一点我暂时查不到明确规定，建议联系人工客服确认。"
+
+    model._chat = fake
+    ctx = {"intent": "policy_qa", "decision": "approve", "message": "运费险怎么赔", "citations": []}
+    monkeypatch.setattr(llm, "PROMPT_VERSION", "v4")
+    assert model.classify("运费险怎么赔")["is_quality_issue"] is False
+    assert model.compose(ctx).startswith("这一点我暂时查不到")  # 建议的说法不会被 check_reply 拦截
+    monkeypatch.setattr(llm, "PROMPT_VERSION", "v3")
+    model.compose(ctx)
+    monkeypatch.setattr(llm, "PROMPT_VERSION", "v5")
+    model.compose(ctx)
+    assert model.classify("运费险怎么赔")["is_quality_issue"] is False
+    assert seen == [llm.CLASSIFY_SYSTEM_V3, llm.COMPOSE_SYSTEM_V3, llm.COMPOSE_SYSTEM_V2,
+                    llm.COMPOSE_SYSTEM_V4, llm.CLASSIFY_SYSTEM_V3]
+
+
+def test_policy_reply_dataset_and_judge():
+    """有答案的题，正确条款必须在回复节点能看到的引用里；判分规则符合预期。"""
+    import json
+    from app.eval.runner import _fresh_eval_sessions
+    from scripts.eval_policy_reply import DATASET, build_ctx, judge
+
+    cases = [json.loads(x) for x in DATASET.read_text(encoding="utf-8").splitlines()]
+    with _fresh_eval_sessions()() as s:
+        for c in cases:
+            ctx = build_ctx(s, c)
+            need = c.get("clauses") or [c["clause"]] if c["type"] != "gap" else []
+            assert set(need) <= set(ctx["citations"]), (c["id"], ctx["citations"])
+    gap = next(c for c in cases if c["type"] == "gap")
+    assert judge(gap, "这一点我暂时查不到明确规定，建议联系人工客服确认。", False)
+    assert not judge(gap, "目前暂无法确认。", False)          # 没给下一步
+    assert not judge(gap, "7 天内可申请无理由退货。[R-01]", False)  # 绕开问题
+    p01 = next(c for c in cases if c["id"] == "P01")  # E010 中 v4 在 T31 上的退化：漏掉数码产品限制
+    assert judge(p01, "商品完好可申请[R-01]；手机、耳机等数码产品拆封使用后不适用[R-03]。", False)
+    assert not judge(p01, "暂时查不到明确规定，建议联系客服。商品保持完好的可申请。[R-01]", False)
+    assert not judge(p01, "签收后 7 天内商品完好可申请。[R-01]", False)
+    c01 = next(c for c in cases if c["id"] == "C01")
+    assert judge(c01, "退货运费由消费者承担。[R-01]", False)
+    assert not judge(c01, "暂时查不到明确规定，建议联系客服，运费由消费者承担", False)
+
+
+def test_rejected_policy_reply_falls_back_with_next_step(monkeypatch):
+    """P014：政策回复被拦截后，模板要给出下一步；轨迹里要能看到被拦的原话。"""
+    from app import llm, trace
+
+    model = llm.OpenAICompatModel("http://x", "k", "m")
+    monkeypatch.setattr(model, "_post_once", lambda p: {"choices": [{"message": {"content": "条款未说明赠品如何处理"}}]})
+    ctx = {"intent": "policy_qa", "decision": "approve", "message": "赠品要退吗", "citations": ["R-01"],
+           "evidence": [{"code": "R-01", "content": "七天内可申请无理由退货。"}]}
+    with trace.collect() as calls:
+        reply = model.compose(ctx)
+    assert "条款未" not in reply and reply.endswith("建议联系人工客服确认。")
+    assert llm.check_reply(reply, decision="approve", intent="policy_qa", allowed_codes=["R-01"]) == ""
+    assert "暴露内部表述" in calls[-1]["degraded"] and "条款未说明赠品" in calls[-1]["degraded"]

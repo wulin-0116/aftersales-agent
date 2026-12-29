@@ -208,7 +208,11 @@ reset_stats()
 
 # v1 = 原项目提示词（用于复现 E002）；v2 = D4 改造后的提示词（默认，随测试集冻结）；
 # v3 = v2 + is_quality_issue 字段（P012，冻结后改进，见 docs/实验记录.md E008）
+# v4 = v3 的分类 + 新回复提示词（P014，E010 发现会把能分情况回答的问题说成查不到，不采用，仅供复现）
+# v5 = v3 的分类 + 修正后的回复提示词（P014）
 PROMPT_VERSION = os.getenv("LLM_PROMPT_VERSION", "v2").lower()
+if PROMPT_VERSION not in {"v1", "v2", "v3", "v4", "v5"}:
+    raise ValueError(f"LLM_PROMPT_VERSION 只能是 v1 / v2 / v3 / v4 / v5，当前为 {PROMPT_VERSION!r}")
 
 CLASSIFY_SYSTEM_V2 = """你是电商售后（3C 数码为主）的意图分类器。根据客户本轮消息判断主诉求，只输出一个 JSON 对象，不要输出其他内容。
 
@@ -308,6 +312,18 @@ AGENT_SYSTEM_V1 = """你是电商售后 Agent 的取数助手。你只负责决�
 4. 不需要的信息不要查；同一工具同一参数不要重复调用。
 5. 没有订单号时不要编造订单号，也不要调用需要订单号的工具，直接结束。
 6. 拿到足够信息后停止调用工具，用一句话说明已获得的事实或缺少什么。"""
+
+# 二次开发（P014）：在 V2 后追加一条，V2 原文不变（已冻结）
+COMPOSE_SYSTEM_V3 = COMPOSE_SYSTEM_V2 + """
+6. 客户诉求类型为“政策咨询”时，第一句先直接回答客户问的那一点。如果可引用条款没有写明这一点，就明确告诉客户“这一点我暂时查不到明确规定，建议联系人工客服确认”，不要推测，不要绕开问题，也不要用无关条款代替回答；与问题直接相关的条款可以再补充一句。如果条款已经写明，直接回答，不要说查不到。"""
+
+# 二次开发（P014，v5）：先判断条款能不能回答，能分情况回答的不算查不到，限制条件要说全
+COMPOSE_SYSTEM_V4 = COMPOSE_SYSTEM_V2 + """
+6. 客户诉求类型为“政策咨询”时，先看可引用条款能不能回答客户的问题：
+   - 能回答，或能按商品类型、签收时间、金额、是否质量问题等分情况回答的，直接依据条款回答，并说全会影响结论的限制条件。条款用词和客户说法不同不算没有规定，此时不要说查不到。
+   - 客户问的那一点条款确实没有涉及的，第一句说明这一点暂时查不到明确规定，建议联系人工客服确认；不要推测。与问题直接相关的条款可以再补充一句。"""
+
+COMPOSE_SYSTEMS = {"v4": COMPOSE_SYSTEM_V3, "v5": COMPOSE_SYSTEM_V4}  # 其余版本用 V2
 
 _INTERNAL_WORDS = ["判定", "规则系统", "条款未", "所提供条款", "提供的条款"]
 _PROMISE_WORDS = ["一定可以", "一定能", "保证"]
@@ -412,6 +428,14 @@ def _to_bool(value) -> bool | None:
         if v in {"false", "否", "no", "0"}:
             return False
     return None
+
+
+def _fallback_reply(ctx: dict) -> str:
+    """二次开发（P014）：模型回复不可用时的模板。政策模板只罗列条款，未必答到客户问的那一点，所以补上下一步。"""
+    text = MockModel().compose(ctx)
+    if ctx.get("intent") == "policy_qa" and ctx.get("evidence"):
+        text += "如果以上内容没有解答您的问题，建议联系人工客服确认。"
+    return text
 
 
 class OpenAICompatModel:
@@ -533,7 +557,7 @@ class OpenAICompatModel:
                 user += f"{context}\n"
             user += f"客户消息：{message}"
             # 二次开发（P012）：v3 在 v2 基础上多输出 is_quality_issue；v2 原样保留以便复现冻结结果
-            system = CLASSIFY_SYSTEM_V3 if PROMPT_VERSION == "v3" else CLASSIFY_SYSTEM_V2
+            system = CLASSIFY_SYSTEM_V3 if PROMPT_VERSION in {"v3", "v4", "v5"} else CLASSIFY_SYSTEM_V2
             messages = [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -548,7 +572,7 @@ class OpenAICompatModel:
             result = {"intent": intent, "confidence": _to_confidence(parsed.get("confidence"))}
             if parsed.get("reason"):
                 result["reason"] = str(parsed["reason"])[:60]
-            if PROMPT_VERSION == "v3":
+            if PROMPT_VERSION in {"v3", "v4", "v5"}:
                 quality = _to_bool(parsed.get("is_quality_issue"))
                 if quality is None:
                     log.warning("node=classify 缺少或无法解析 is_quality_issue，guard 将回退到关键词")
@@ -587,7 +611,8 @@ class OpenAICompatModel:
         )
         try:
             text = self._chat(
-                [{"role": "system", "content": COMPOSE_SYSTEM_V2}, {"role": "user", "content": user}],
+                [{"role": "system", "content": COMPOSE_SYSTEMS.get(PROMPT_VERSION, COMPOSE_SYSTEM_V2)},
+                 {"role": "user", "content": user}],
                 temperature=0.3, node="compose",
             ).strip()
             if not text:
@@ -596,15 +621,15 @@ class OpenAICompatModel:
             CALL_STATS["degraded_compose"] += 1
             log.warning("node=compose 降级为模板回复：%s", e)
             trace.mark_degraded("compose", f"改用模板回复：{e}")
-            return MockModel().compose(ctx)
+            return _fallback_reply(ctx)
 
         problem = check_reply(text, decision=decision, intent=ctx.get("intent", ""),
                               allowed_codes=allowed, resumed=resumed)
         if problem:
             CALL_STATS["compose_rejected"] += 1
             log.warning("node=compose 校验不通过（%s），改用模板回复：%s", problem, text[:60])
-            trace.mark_degraded("compose", f"校验不通过，改用模板回复：{problem}")
-            return MockModel().compose(ctx)
+            trace.mark_degraded("compose", f"校验不通过，改用模板回复：{problem}｜原话：{text}")
+            return _fallback_reply(ctx)
         return text
 
     def _compose_v1(self, ctx: dict) -> str:
