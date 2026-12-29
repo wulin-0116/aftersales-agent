@@ -1,5 +1,7 @@
 # AfterSales Agent · 电商售后智能体
 
+[![tests](https://github.com/wulin-0116/aftersales-agent/actions/workflows/tests.yml/badge.svg?branch=feat/init)](https://github.com/wulin-0116/aftersales-agent/actions/workflows/tests.yml)
+
 面向 3C 电商售后的 Agent 交付包：客户一句话提出退货/换货/维修诉求，系统完成
 **意图识别 → 工具取数 → 政策检索 → 资格判定 → 人工审批 → 生成答复** 全链路，
 并附一套可复跑的离线评估。
@@ -25,7 +27,8 @@
 5. **多轮槽位**：同工单跨轮继承订单号与诉求，换话题不沿用旧订单号。
 6. **质量问题结构化抽取**：“是否质量问题”由模型输出字段，关键词兜底，`guard.py` 判定规则不变（P012，需设 `LLM_PROMPT_VERSION=v3`）。
 7. **调用轨迹落库**：模型与工具的每次调用写入 `agent_calls` 表，可按工单查询失败、降级、耗时与 token。
-8. **评测体系**：冻结测试集 `data/eval/test_v1.jsonl`（56 题）与多轮集 `data/eval/multiturn_v1.jsonl`（8 条）；`runner.py` 支持 `--dataset` / `--multiturn`、回复校验、联合指标、工具调用统计、结果存档。
+8. **评测门禁**：每次推送自动跑单测，并用规则模型跑冻结评测集、与基线逐题比对，任何一题退化即失败（`scripts/eval_gate.py`）。
+9. **评测体系**：冻结测试集 `data/eval/test_v1.jsonl`（56 题）与多轮集 `data/eval/multiturn_v1.jsonl`（8 条）；`runner.py` 支持 `--dataset` / `--multiturn`、回复校验、联合指标、工具调用统计、结果存档。
 
 **评测结果**（详见 `docs/实验记录.md`、`docs/消融矩阵.md`）：
 
@@ -44,6 +47,7 @@ cd backend
 uv run python -m app.eval.runner --dataset ..\data\eval\test_v1.jsonl
 uv run python -m app.eval.runner --multiturn ..\data\eval\multiturn_v1.jsonl
 uv run python -m pytest -q
+uv run python -m scripts.eval_gate
 ```
 
 ## 为什么做这个

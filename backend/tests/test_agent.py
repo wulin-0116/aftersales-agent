@@ -709,3 +709,31 @@ def test_decision_rolls_back_on_unexpected_error(monkeypatch):
     detail = client.get(f"/api/tickets/{tid}?user_id=4").json()
     assert detail["ticket"]["status"] == "pending_approval" and detail["approval"]["decision"] == "pending"
     assert client.post(f"/api/tickets/{tid}/decision?user_id=4", json={"decision": "approve"}).status_code == 200
+
+
+# ---------------- 二次开发（F007）：评测门禁 ----------------
+def test_eval_gate_compare_is_per_question():
+    """总分不变但“修好一题、弄坏一题”也要判为退化；缺题同样不能放过。"""
+    from scripts.eval_gate import compare
+
+    old = {"d": {"A": {"判定": True}, "B": {"判定": False}}}
+    worse, better = compare(old, {"d": {"A": {"判定": False}, "B": {"判定": True}}})
+    assert worse == ["d A 判定：对 → 错"] and better == ["d B 判定：错 → 对"]
+    assert compare(old, old) == ([], [])
+    assert compare(old, {"d": {"A": {"判定": True}}})[0] == ["d B 缺少结果"]
+
+
+def test_eval_sessions_are_independent_and_fileless():
+    """同一进程连续评测：两次的库互不影响，且不落文件（Windows 上临时文件会被占用）。"""
+    from sqlalchemy import func, select
+    from app import models
+    from app.eval.runner import _fresh_eval_sessions
+
+    first, second = _fresh_eval_sessions(), _fresh_eval_sessions()
+    count = lambda s: s.scalar(select(func.count(models.Order.id)))
+    with first() as a, second() as b:
+        assert not a.get_bind().url.database
+        total = count(b)
+        a.delete(a.scalars(select(models.Order)).first())
+        a.commit()
+        assert count(a) == total - 1 and count(b) == total

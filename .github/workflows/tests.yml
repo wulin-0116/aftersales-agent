@@ -2,12 +2,17 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -15,6 +20,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: backend/requirements.txt
 
       - name: Install dependencies
         run: |
@@ -24,3 +30,10 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: python -m pytest tests -q
+
+      # 二次开发（F007）：规则模型跑冻结评测集，逐题比对基线；不需要 API Key
+      # 单测失败时也照常运行，一次看全问题
+      - name: Eval gate
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: python -m scripts.eval_gate

@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -20,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from .. import graph as agent_graph
 from .. import llm, models, tools
@@ -209,16 +209,15 @@ def _tag_breakdown(block: dict, cases: list[dict]) -> dict:
 
 
 def _fresh_eval_sessions():
-    """二次开发（D5）：每次评测用独立的临时库并重新播种。
+    """二次开发（D5）：每次评测用独立的内存库并重新播种。
 
     seed 里的签收时间是“播种时刻往前 N 天”。原来评测和网页共用 aftersales.db 且只在库为空时播种，
     隔几天再跑，签收天数会变大（例如 2 天变 8 天，超过 7 天窗口），同一道题的正确答案就变了。
     现在每次评测都按当前时间重建数据，结果与运行日期无关，也不会动网页的演示数据。
     """
-    path = Path(tempfile.gettempdir()) / f"aftersales_eval_{os.getpid()}.db"
-    if path.exists():
-        path.unlink()
-    engine = create_engine(f"sqlite:///{path}", future=True)
+    # 用内存库：原来的临时文件在同一进程内第二次评测时要先删除，Windows 上文件仍被占用会报 WinError 32
+    engine = create_engine("sqlite://", poolclass=StaticPool,
+                           connect_args={"check_same_thread": False}, future=True)
     models.Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with factory() as s:
