@@ -5,4 +5,6 @@ __pycache__/
 .pytest_cache/
 **/reports/
 .env
+# 二次开发（K2）：fastembed 下载的本地向量模型
+backend/.cache/
 .DS_Store
